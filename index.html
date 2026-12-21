@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="color-scheme" content="light only">
+<meta name="theme-color" content="#3b2f6b">
+<meta name="description" content="별빛 무지개다리 — 반려동물 3D 온라인 추모관. 무지개다리와 별빛 연못이 있는 3D 추모 정원에서 우리 아이의 사진과 추모 편지를 영원히 간직하고, 꽃다발·간식·장난감·별빛 등불을 올리며 기억의 나무에 소원과 위로를 남기는 따뜻한 추모 웹앱.">
+<title>별빛 무지개다리 — 반려동물 3D 온라인 추모관</title>
+<link rel="manifest" href="./manifest.json">
+<link rel="icon" href="./icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="별빛 무지개다리">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="./styles.css?v=1.0.0">
+</head>
+<body>
+<div id="app" class="app">
+
+  <!-- 3D 무대 -->
+  <div id="stage" class="stage" aria-label="별빛 무지개다리 3D 추모 정원">
+    <canvas id="scene"></canvas>
+  </div>
+  <div id="labels" class="labels" aria-hidden="true"></div>
+
+  <!-- ───────── 스플래시 ───────── -->
+  <div id="splash" class="splash" role="dialog" aria-label="별빛 무지개다리">
+    <div class="splash-stars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    <svg class="splash-rainbow" viewBox="0 0 320 170" aria-hidden="true">
+      <g fill="none" stroke-linecap="round" stroke-width="9">
+        <path d="M30 160a130 130 0 0 1 260 0" stroke="#ff9a9e"/>
+        <path d="M44 160a116 116 0 0 1 232 0" stroke="#ffb98a"/>
+        <path d="M58 160a102 102 0 0 1 204 0" stroke="#ffe08a"/>
+        <path d="M72 160a88 88 0 0 1 176 0" stroke="#b8e6a8"/>
+        <path d="M86 160a74 74 0 0 1 148 0" stroke="#a8d8ff"/>
+        <path d="M100 160a60 60 0 0 1 120 0" stroke="#b9b4f0"/>
+        <path d="M114 160a46 46 0 0 1 92 0" stroke="#e0b0ef"/>
+      </g>
+      <path d="M150 44l6.5 14 15 2-11 10.5 3 15-13.5-7.5L136 85.5l3-15-11-10.5 15-2z" fill="#ffe08a"/>
+      <g fill="#fffdf8">
+        <circle cx="52" cy="152" r="13"/><circle cx="68" cy="146" r="16"/><circle cx="84" cy="154" r="11"/>
+        <circle cx="236" cy="154" r="11"/><circle cx="252" cy="146" r="16"/><circle cx="268" cy="152" r="13"/>
+      </g>
+    </svg>
+    <div class="splash-inner">
+      <p class="splash-eyebrow">반려동물 3D 온라인 추모관</p>
+      <h1 class="splash-title">별빛 무지개다리</h1>
+      <p class="splash-sub">우리 아이의 별빛이 머무는 정원을 여는 중</p>
+      <p class="splash-dot" aria-hidden="true"><i></i><i></i><i></i></p>
+    </div>
+    <p class="splash-maker" aria-label="제작 원철프로그램연구소">
+      <span class="maker-line" aria-hidden="true"></span>
+      <span class="maker-text"><span class="maker-by">제작</span> 원철프로그램연구소</span>
+      <span class="maker-line" aria-hidden="true"></span>
+    </p>
+    <p class="splash-error" id="splashError" hidden></p>
+  </div>
+
+  <!-- ───────── 입장 (닉네임 · 집사 아바타) ───────── -->
+  <div id="entryGate" class="entry-gate" hidden role="dialog" aria-modal="true" aria-label="별빛 무지개다리 입장">
+    <div class="entry-card">
+      <div class="entry-brand">
+        <svg class="entry-icon" viewBox="0 0 64 64" aria-hidden="true">
+          <g fill="none" stroke-width="4" stroke-linecap="round">
+            <path d="M10 50a22 22 0 0 1 44 0" stroke="#ff9a9e"/>
+            <path d="M15 50a17 17 0 0 1 34 0" stroke="#ffe08a"/>
+            <path d="M20 50a12 12 0 0 1 24 0" stroke="#a8d8ff"/>
+          </g>
+          <path d="M32 16l3 6.5 7 .9-5.2 4.8 1.4 7-6.2-3.5-6.2 3.5 1.4-7-5.2-4.8 7-.9z" fill="#ffd76a"/>
+        </svg>
+        <p class="entry-eyebrow">반려동물 3D 온라인 추모관</p>
+        <h1 class="entry-title">별빛 무지개다리</h1>
+        <p class="entry-sub">우리 아이의 기억이 별빛이 되어 머무는 곳</p>
+      </div>
+      <label class="field-label" for="nickInput">집사님 닉네임 <span class="field-hint">정원에서 이 이름으로 불려요</span></label>
+      <div class="nick-row">
+        <input id="nickInput" class="text-input" type="text" maxlength="12" placeholder="예) 별빛집사" autocomplete="off" enterkeyhint="done">
+        <button type="button" id="nickDice" class="dice-btn" aria-label="닉네임 추천">🎲</button>
+      </div>
+      <p class="field-label">집사 아바타 <span class="field-hint">마음에 드는 모습을 골라 주세요</span></p>
+      <div id="avatarPicker" class="avatar-picker" role="radiogroup" aria-label="집사 아바타 선택"></div>
+      <button type="button" id="entryBtn" class="primary-btn">
+        <span class="primary-btn-ico" aria-hidden="true">🌈</span> 정원으로 들어가기
+      </button>
+      <p class="entry-note">가입 없이 이 기기에 바로 저장돼요 · 무료 체험</p>
+      <p class="entry-maker"><span class="maker-line" aria-hidden="true"></span><span><span class="maker-by">제작</span> 원철프로그램연구소</span><span class="maker-line" aria-hidden="true"></span></p>
+    </div>
+  </div>
+
+  <!-- ───────── HUD ───────── -->
+  <div id="hud" class="hud" hidden>
+    <div class="hud-top">
+      <div class="brand-chip">
+        <span class="brand-ico" aria-hidden="true">🌈</span>
+        <div class="brand-text">
+          <b class="brand-name">별빛 무지개다리</b>
+          <span id="zoneChip" class="zone-chip">입구 정원</span>
+        </div>
+      </div>
+      <div class="time-bar" role="group" aria-label="시간대 전환">
+        <button type="button" class="time-btn is-on" data-time="day" aria-pressed="true"><span aria-hidden="true">☀</span> 낮</button>
+        <button type="button" class="time-btn" data-time="sunset" aria-pressed="false"><span aria-hidden="true">🌇</span> 노을</button>
+        <button type="button" class="time-btn" data-time="night" aria-pressed="false"><span aria-hidden="true">🌙</span> 밤</button>
+        <button type="button" id="soundBtn" class="time-btn sound-btn" aria-label="소리 켜기/끄기" aria-pressed="true">🔊</button>
+      </div>
+    </div>
+
+    <button type="button" id="remindBanner" class="remind-banner" aria-label="기일·생일 알림과 프리미엄 추모관">
+      <span id="remindText" class="remind-text">🌈 우리 아이 추모칸을 만들어 보세요 — 첫 추모칸 무료</span>
+      <span class="remind-go" aria-hidden="true">💎 프리미엄</span>
+    </button>
+
+    <button type="button" id="prompt" class="prompt" hidden>
+      <span id="promptIcon" class="prompt-ico" aria-hidden="true">💐</span>
+      <span id="promptText" class="prompt-text">마음 전하기</span>
+      <span class="prompt-arrow" aria-hidden="true">›</span>
+    </button>
+
+    <div id="joy" class="joy" aria-label="이동 조이스틱">
+      <span class="joy-arrow joy-arrow--u" aria-hidden="true">▲</span>
+      <span class="joy-arrow joy-arrow--d" aria-hidden="true">▼</span>
+      <span class="joy-arrow joy-arrow--l" aria-hidden="true">◀</span>
+      <span class="joy-arrow joy-arrow--r" aria-hidden="true">▶</span>
+      <div id="joyKnob" class="joy-knob"></div>
+    </div>
+
+    <button type="button" id="btnSit" class="sit-btn" aria-pressed="false" aria-label="앉아있기 / 일어서기"><span class="sit-ico" aria-hidden="true">🪑</span><span id="sitLabel">앉아있기</span></button>
+
+    <div class="action-bar" role="group" aria-label="정원 메뉴">
+      <button type="button" id="btnZone" class="act-btn"><span class="act-ico" aria-hidden="true">🧭</span><span class="act-label">구역 이동</span></button>
+      <button type="button" id="btnPet" class="act-btn"><span class="act-ico" aria-hidden="true">🐾</span><span class="act-label">내 추모칸</span></button>
+      <button type="button" id="btnPremium" class="act-btn act-btn--premium"><span class="act-ico" aria-hidden="true">💎</span><span class="act-label">프리미엄</span></button>
+      <button type="button" id="btnHelp" class="act-btn"><span class="act-ico" aria-hidden="true">❓</span><span class="act-label">도움말</span></button>
+    </div>
+  </div>
+
+  <div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
+  <div id="fade" class="fade" aria-hidden="true"></div>
+
+  <!-- ───────── 구역 이동 ───────── -->
+  <section id="zoneSheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="구역 이동">
+    <div class="sheet-bg" data-close="zoneSheet"></div>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h2 class="sheet-title">🧭 구역 이동</h2>
+        <button type="button" class="sheet-close" data-close="zoneSheet" aria-label="닫기">✕</button>
+      </div>
+      <div id="zoneList" class="zone-list"></div>
+    </div>
+  </section>
+
+  <!-- ───────── 내 추모칸 ───────── -->
+  <section id="petSheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="내 아이 추모칸">
+    <div class="sheet-bg" data-close="petSheet"></div>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="petSheetTitle">🐾 내 아이 추모칸</h2>
+        <button type="button" class="sheet-close" data-close="petSheet" aria-label="닫기">✕</button>
+      </div>
+      <div id="petSheetBody" class="sheet-body"></div>
+    </div>
+  </section>
+
+  <!-- ───────── 공양 · 마음 전하기 ───────── -->
+  <section id="offerSheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="마음 전하기">
+    <div class="sheet-bg" data-close="offerSheet"></div>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="offerTitle">💐 마음 전하기</h2>
+        <button type="button" class="sheet-close" data-close="offerSheet" aria-label="닫기">✕</button>
+      </div>
+      <div id="offerBody" class="sheet-body"></div>
+    </div>
+  </section>
+
+  <!-- ───────── 기억의 나무 (소원등 · 위로 한마디) ───────── -->
+  <section id="wishSheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="기억의 나무">
+    <div class="sheet-bg" data-close="wishSheet"></div>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h2 class="sheet-title">🌳 기억의 나무</h2>
+        <button type="button" class="sheet-close" data-close="wishSheet" aria-label="닫기">✕</button>
+      </div>
+      <div class="sheet-tabs" role="tablist">
+        <button type="button" id="tabWish" class="sheet-tab is-on" role="tab" aria-selected="true">⭐ 소원등 · 리본 달기</button>
+        <button type="button" id="tabComfort" class="sheet-tab" role="tab" aria-selected="false">💌 위로 한마디</button>
+      </div>
+      <div id="wishPane" class="sheet-body">
+        <p class="sheet-lead">기억의 나무 가지에 소원등과 리본을 달아 우리 아이의 별빛 길을 밝혀 주세요.</p>
+        <label class="field-label" for="wishText">소원 · 하고 싶은 말 <span class="field-hint"><span id="wishCount">0</span>/60</span></label>
+        <textarea id="wishText" class="text-area" maxlength="60" rows="2" placeholder="예) 하늘아, 별빛 정원에서 마음껏 뛰어놀렴"></textarea>
+        <p class="field-label">리본 · 소원등 색</p>
+        <div id="wishColors" class="color-row" role="radiogroup" aria-label="색 선택"></div>
+        <button type="button" id="wishSubmit" class="primary-btn primary-btn--sm"><span aria-hidden="true">🌟</span> 소원등 달기</button>
+        <p class="sheet-note">소원등은 무료로 달 수 있어요. 달아 주신 소원등은 이 기기에 소중히 저장돼요.</p>
+      </div>
+      <div id="comfortPane" class="sheet-body" hidden>
+        <p class="sheet-lead">다른 보호자들의 따뜻한 한마디가 별빛 지기 루미를 통해 전해져요.</p>
+        <div class="comfort-form">
+          <input id="comfortText" class="text-input" type="text" maxlength="60" placeholder="위로의 한마디를 남겨 주세요" autocomplete="off">
+          <button type="button" id="comfortSubmit" class="primary-btn primary-btn--sm">💌 남기기</button>
+        </div>
+        <div id="comfortList" class="comfort-list"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────── 프리미엄 추모관 ───────── -->
+  <section id="premiumSheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="프리미엄 추모관">
+    <div class="sheet-bg" data-close="premiumSheet"></div>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h2 class="sheet-title">💎 프리미엄 추모관</h2>
+        <button type="button" class="sheet-close" data-close="premiumSheet" aria-label="닫기">✕</button>
+      </div>
+      <div id="premiumBody" class="sheet-body"></div>
+    </div>
+  </section>
+
+  <!-- ───────── 도움말 ───────── -->
+  <section id="helpSheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="도움말">
+    <div class="sheet-bg" data-close="helpSheet"></div>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h2 class="sheet-title">❓ 정원 산책 안내</h2>
+        <button type="button" class="sheet-close" data-close="helpSheet" aria-label="닫기">✕</button>
+      </div>
+      <div class="sheet-body">
+        <ul class="help-list">
+          <li><b>🚶 걷기</b> 왼쪽 조이스틱 · 컴퓨터는 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 방향키</li>
+          <li><b>🔄 둘러보기</b> 화면을 좌우로 드래그 (컴퓨터는 마우스 드래그 · 휠로 확대/축소)</li>
+          <li><b>💐 마음 전하기</b> 추모칸 앞에 다가가면 아래에 버튼이 나타나요 (<kbd>E</kbd> / <kbd>Enter</kbd>)</li>
+          <li><b>🌳 기억의 나무</b> 소원등·리본을 달고 보호자들의 위로 한마디를 남길 수 있어요</li>
+          <li><b>🐾 내 추모칸</b> 반려동물 이름·사진·기일·생일·추모 편지를 등록하면 3D 액자에 바로 담겨요</li>
+          <li><b>☀ 🌇 🌙 시간대</b> 낮 · 노을 · 밤을 오가며 정원의 별빛을 즐겨 보세요</li>
+          <li><b>🪑 앉아있기</b> 벤치 · 추모관 스툴/의자 · 추모칸 앞에서 앉아 쉬거나 추모해요 (다시 누르거나 움직이면 일어나요 · <kbd>Esc</kbd>)</li>
+          <li><b>🏛 별빛 추모관</b> 기억의 나무 북쪽 실내 추모관 — 원목 격자 추모칸과 따뜻한 휴게실이 있어요</li>
+        </ul>
+        <p class="sheet-note">이 버전은 체험용 프로토타입이에요. 공양·프리미엄 안내는 실제 결제 없이 화면으로만 체험할 수 있습니다. 사진·기록은 이 기기에만 저장됩니다. <a href="./privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></p>
+        <p class="maker-foot"><span class="maker-line" aria-hidden="true"></span><span><span class="maker-by">제작</span> 원철프로그램연구소 · v1.0.0</span><span class="maker-line" aria-hidden="true"></span></p>
+      </div>
+    </div>
+  </section>
+
+</div>
+<script type="module" src="./js/main.js?v=1.0.0"></script>
+</body>
+</html>

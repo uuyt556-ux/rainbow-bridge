@@ -1,0 +1,192 @@
+/* ============================================================
+   별빛 무지개다리 — 정적 데이터 (v1.0.0)
+   ============================================================ */
+
+export const APP_NAME = '별빛 무지개다리';
+export const APP_SUB = '반려동물 3D 온라인 추모관';
+export const APP_MAKER = '원철프로그램연구소';
+export const APP_VERSION = '1.0.0';
+
+export const SPECIES = {
+  dog: { label: '강아지', emoji: '🐶' },
+  cat: { label: '고양이', emoji: '🐱' },
+  small: { label: '소동물', emoji: '🐰' }
+};
+export const SPECIES_ORDER = ['dog', 'cat', 'small'];
+
+/* 집사 아바타 4종 (스플래시에서 선택) */
+export const AVATARS = [
+  { id: 'peach', name: '복숭아 집사', desc: '복숭아빛 가디건 · 갈색 단발', cardigan: 0xffb3a0, cardiganDark: 0xf08e7c, shirt: 0xfff4e6, hair: 0x6c4631, hairStyle: 'bob', skin: 0xffd8b6 },
+  { id: 'mint', name: '민트 집사', desc: '민트빛 후드 · 짧은 머리', cardigan: 0x9fd9c2, cardiganDark: 0x7cc0a6, shirt: 0xfff8ee, hair: 0x403733, hairStyle: 'short', skin: 0xffd8b6 },
+  { id: 'lavender', name: '라벤더 집사', desc: '라벤더빛 가디건 · 보송 번머리', cardigan: 0xc6b4ef, cardiganDark: 0xa795d8, shirt: 0xfff4e6, hair: 0x2e2a36, hairStyle: 'bun', skin: 0xffdcc0 },
+  { id: 'sky', name: '하늘 집사', desc: '하늘빛 재킷 · 베이지 베레모', cardigan: 0xa6d3ee, cardiganDark: 0x84b7d8, shirt: 0xfff8ee, hair: 0x7b5238, hairStyle: 'beret', skin: 0xffd2a8 }
+];
+
+export const NICK_PRESETS = ['별빛집사', '무지개산책', '포근한담요', '하늘정원', '구름발자국', '달빛지기', '꼬리별지킴이'];
+
+export const TIME_MODES = [
+  { id: 'day', icon: '☀', label: '낮' },
+  { id: 'sunset', icon: '🌇', label: '노을' },
+  { id: 'night', icon: '🌙', label: '밤' }
+];
+
+/* 구역 이동 6곳 */
+export const ZONES = [
+  { id: 'entrance', icon: '🌸', name: '입구 정원', desc: '별빛 무지개다리의 문을 지나 들어오는 첫 정원', x: 0, z: 14.8, facing: 'north', camYaw: 0, camPitch: 0.4, camDist: 7.0 },
+  { id: 'bridge', icon: '🌈', name: '무지개다리', desc: '일곱 빛깔 아치가 반짝이는 다리 위', x: 0, z: 0.0, facing: 'north', camYaw: 0, camPitch: 0.28, camDist: 7.6 },
+  { id: 'pond', icon: '🌙', name: '별빛 연못', desc: '별빛 등불이 둥실 떠다니는 잔잔한 연못가', x: 5.8, z: 9.0, facing: 'northwest', camYaw: 0.45 },
+  { id: 'tree', icon: '🌳', name: '기억의 나무 광장', desc: '소원등과 리본이 걸린 커다란 기억의 나무', x: 0, z: -10.4, facing: 'north', camYaw: 0, camPitch: 0.5, camDist: 9.5 },
+  { id: 'mygarden', icon: '🐾', name: '내 아이 추모 정원', desc: '우리 아이의 추모칸이 반겨주는 조용한 정원', x: 15.3, z: 2.0, yaw: -1.98, camYaw: 1.16, camPitch: 0.3, camDist: 6.0 },
+  { id: 'sample', icon: '💐', name: '샘플 추모 정원', desc: '다른 보호자들의 따뜻한 기억을 둘러보는 정원', x: -14.9, z: 1.9, yaw: 2.02, camYaw: -1.12, camPitch: 0.3, camDist: 6.0 },
+  { id: 'hall', icon: '🏛', name: '별빛 추모관 (실내)', desc: '원목 격자 추모칸과 따뜻한 조명이 반기는 실내 추모관', x: -1.4, z: -29.6, yaw: -1.2, camYaw: 1.15, camPitch: 0.14, camDist: 3.9 }
+];
+
+/* 소액 공양 (3,000원대 컨셉 · 프로토타입) — 데이지·국화·사료·간식·장난감·방석·등불 */
+export const OFFERS = [
+  { id: 'daisy', icon: '💐', name: '데이지 꽃다발', price: 3000, desc: '하얀 데이지가 환하게 피어나요', particle: 'petal' },
+  { id: 'chrysanthemum', icon: '🌼', name: '국화 꽃다발', price: 3000, desc: '오래도록 곁을 지키는 국화 한 다발', particle: 'petal' },
+  { id: 'foodbowl', icon: '🥣', name: '사료 그릇', price: 3000, desc: '가득 담긴 좋아하던 사료 한 그릇', particle: 'heart' },
+  { id: 'snackpack', icon: '🍖', name: '육포 · 츄르 · 캔 간식', price: 3000, desc: '육포와 츄르, 캔 간식을 한 상에', particle: 'heart' },
+  { id: 'sweetpotato', icon: '🍠', name: '고구마 · 치즈 간식', price: 3000, desc: '달콤한 고구마와 치즈 깍둑', particle: 'heart' },
+  { id: 'bone', icon: '🦴', name: '뼈다귀 장난감', price: 3000, desc: '빨간 뼈다귀를 물고 놀던 기억', particle: 'star' },
+  { id: 'cushion', icon: '🛏', name: '폭신 방석 · 담요', price: 3000, desc: '포근한 담요로 따뜻하게 덮어 주세요', particle: 'star' },
+  { id: 'lantern', icon: '🏮', name: '별빛 등불', price: 3000, desc: '밤이 되어도 꺼지지 않는 별빛 등불', particle: 'star' }
+];
+const OFFER_LEGACY = { flower: 'daisy', snack: 'foodbowl', toy: 'bone' };
+export const OFFER_MAP = {
+  ...Object.fromEntries(OFFERS.map((o) => [o.id, o])),
+  ...Object.fromEntries(Object.entries(OFFER_LEGACY).map(([k, v]) => [k, OFFERS.find((o) => o.id === v)]))
+};
+export function normalizeOfferKind(kind) { return OFFER_LEGACY[kind] || kind; }
+
+/* 위패·명패 선택 심볼 (기본 발바닥·하트 / 불교 연꽃·만자 / 기독교 십자가) */
+export const SYMBOLS = [
+  { id: 'paw', icon: '🐾', label: '발바닥 · 하트' },
+  { id: 'lotus', icon: '🪷', label: '연꽃 · 만자 (불교)' },
+  { id: 'cross', icon: '✝', label: '십자가 (기독교)' }
+];
+export const SYMBOL_MAP = Object.fromEntries(SYMBOLS.map((s) => [s.id, s]));
+
+export const OFFER_LINES = {
+  daisy: [
+    '{name}, 데이지 꽃다발 냄새를 맡으며 꼬리를 살랑 흔들어요 🌸',
+    '{name} 곁에 하얀 데이지가 환하게 피어났어요 💐',
+    '꽃잎이 흩날리며 {name}에게 마음이 닿았어요 🌼'
+  ],
+  chrysanthemum: [
+    '{name} 곁에 국화향이 은은하게 번져요 🌼',
+    '오래오래 곁을 지킬게요, {name}. 국화가 피었어요 💐',
+    '{name}가 국화 꽃다발 아래에서 포근히 쉬어요 🌙'
+  ],
+  foodbowl: [
+    '{name}가 사료 그릇을 보고 꼬리를 신나게 흔들어요 🥣',
+    '냠냠! {name}가 사료를 맛있게 먹고 힘이 났어요 🐾',
+    '{name}의 그릇을 가득 채워 주었어요 🥣'
+  ],
+  snackpack: [
+    '{name}가 육포 냄새를 맡고 눈을 반짝여요 🍖',
+    '츄르 한 입, 캔 간식 한 숟갈! {name}가 행복해 보여요 🐾',
+    '{name}가 좋아하던 간식을 잔뜩 맛보고 있어요 🍖'
+  ],
+  sweetpotato: [
+    '{name}가 달콤한 고구마를 냠냠 먹어요 🍠',
+    '고구마 한 조각, 치즈 한 조각! {name}가 꼬리를 흔들어요 🐾',
+    '{name}가 달콤한 간식에 볼을 문질러요 🍠'
+  ],
+  bone: [
+    '{name}가 빨간 뼈다귀를 앞발로 톡톡 건드려요 🦴',
+    '{name}가 신나서 뼈다귀를 물고 놀아요 🐾',
+    '가장 아끼던 뼈다귀, {name}가 꼭 안고 있어요 🦴'
+  ],
+  cushion: [
+    '폭신한 방석과 담요가 {name}의 자리를 따뜻하게 덮어 줬어요 🛏',
+    '{name}가 포근한 담요 위에서 자는 척하며 기지개를 켜요 🌙',
+    '{name}의 자리가 몽글몽글 포근해졌어요 🛏'
+  ],
+  lantern: [
+    '별빛 등불이 켜지고 {name}의 길이 환해졌어요 🏮',
+    '{name}가 별빛 등불 아래에서 포근히 잠들어요 🌙',
+    '이 등불은 {name} 곁에서 오래오래 빛날 거예요 ✨'
+  ]
+};
+
+/* 샘플 추모칸 4곳 (서쪽 샘플 추모 정원) */
+export const SAMPLE_PETS = [
+  {
+    id: 'sample-haneul', slot: 'sample', name: '하늘', species: 'dog',
+    crossed: '2024-11-02', birthday: '2009-03-14', symbol: 'paw', phrase: '영원히 내 곁에 남아줄래',
+    letter: '매일 현관에서 꼬리를 흔들며 반겨주던 우리 하늘. 무지개다리 위에서 마음껏 뛰어놀렴. 네가 남긴 발자국은 내 마음에 영원히 남아 있어.',
+    fur: 0xf6e2c2, furDark: 0xe2c193, accent: 0xffb3a0
+  },
+  {
+    id: 'sample-bori', slot: 'sample', name: '보리', species: 'cat',
+    crossed: '2025-02-20', birthday: '2013-05-08', symbol: 'lotus', phrase: '따뜻했던 네 자리를 기억해',
+    letter: '햇살 좋은 창가가 네 자리였지. 그곳에도 따뜻한 햇살이 가득하길. 가끔은 내 무릎 위에 올라와 골골대던 네 무게가 그리워.',
+    fur: 0xffd98f, furDark: 0xf0b65a, accent: 0xc6b4ef
+  },
+  {
+    id: 'sample-monggeul', slot: 'sample', name: '몽글', species: 'small',
+    crossed: '2025-06-11', birthday: '2021-04-02', symbol: 'paw', phrase: '작은 발에 큰 사랑을 남겼어',
+    letter: '작은 발로 내 마음에 큰 자리를 남기고 갔어. 별빛 정원에서 사과 한 조각 맛있게 먹고 맘껏 뛰어놀렴.',
+    fur: 0xfff1e2, furDark: 0xefd4bd, accent: 0xa6d3ee
+  },
+  {
+    id: 'sample-kongi', slot: 'sample', name: '콩이', species: 'dog',
+    crossed: '2024-09-15', birthday: '2012-12-01', symbol: 'cross', phrase: '그곳에선 아프지 마, 사랑해',
+    letter: '산책길마다 네 발소리가 들려. 별빛이 된 너를 언제나 그리워해. 좋아하던 공도 잊지 않고 챙겨줄게.',
+    fur: 0x5b504c, furDark: 0x3d3532, accent: 0xffe08a
+  }
+];
+
+/* 광장 보드 — 다른 보호자들의 따뜻한 추모 한마디 */
+export const GUARDIAN_NOTES = [
+  { nick: '초코맘', ago: '2시간 전', text: '초코야, 너 좋아하던 산책 코스에 벚꽃이 폈어. 별에서도 냄새 맡을 수 있지?' },
+  { nick: '달빛집사', ago: '5시간 전', text: '보고 싶은 마음은 사랑했던 만큼 커지는 거라고 하더라고요. 오늘도 많이 사랑했어요.' },
+  { nick: '레오누나', ago: '어제', text: '무지개다리 끝에서 우리 레오가 제일 먼저 뛰어올 거예요. 그때까지 잘 지내렴.' },
+  { nick: '콩이언니', ago: '어제', text: '아직도 간식 봉지 소리에 알림이 울리던 기억이 나요. 오늘은 좋아하던 사과를 올려놨어요.' },
+  { nick: '포근한담요', ago: '2일 전', text: '세상에서 제일 포근한 담요가 되어줘서 고마워. 그곳은 아프지 않은 곳이라 믿어.' },
+  { nick: '별별이', ago: '3일 전', text: '작은 발자국이 남긴 큰 빈자리를 오늘도 조심히 안아봐요.' },
+  { nick: '하늘이아빠', ago: '3일 전', text: '하늘이야, 무지개다리는 어때? 꽃밭이 참 넓다고 들었어. 마음껏 뛰어놀렴.' },
+  { nick: '보리언니', ago: '4일 전', text: '창가의 햇살이 유난히 길게 머문 날에는 보리가 와서 앉아 있는 것 같아요.' },
+  { nick: '뭉치맘', ago: '5일 전', text: '기억해줄 사람이 있는 한 우리 아이는 영원히 살아 있어요.' },
+  { nick: '구름이', ago: '6일 전', text: '오늘 기일이었어요. 3년이 지나도 네 이름을 부르면 마음이 뭉클해져요.' }
+];
+
+/* 별빛 지기 루미의 위로 답장 */
+export const NPC_GREETINGS = [
+  '어서 오세요, 집사님. 기억의 나무가 오늘도 따뜻하게 빛나고 있어요.',
+  '별빛 정원에 오신 걸 환영해요. 천천히 걸어보세요 🌟',
+  '우리 아이들은 무지개다리 너머에서 늘 행복하게 뛰어놀고 있답니다.'
+];
+export const NPC_REPLIES = [
+  '소중한 마음을 남겨주셔서 고마워요. 분명 아이에게 닿았을 거예요 🌟',
+  '그리움이 깊은 만큼 사랑도 깊었던 거예요. 오늘도 따뜻한 기억에 기대어 보세요.',
+  '기억해 주는 사람이 있는 한, 아이는 영원히 곁에 있어요 💛',
+  '한 마디 한 마디가 기억의 나무에 별빛으로 남았어요. 함께 애도해도 괜찮아요.',
+  '오늘 하루도 아이가 그곳에서 포근히 잠들 수 있도록 함께 빌어요 🌙'
+];
+export const NPC_KEYWORD_REPLIES = [
+  { keys: ['보고싶', '보고 싶', '그리'], reply: '보고 싶은 마음은 사랑했던 만큼 커지는 거예요. 조금 천천히 울어도 괜찮아요.' },
+  { keys: ['미안', '후회'], reply: '집사님은 충분히 많이 사랑했어요. 아이는 집사님의 마음을 언제나 다 알고 있답니다.' },
+  { keys: ['기일', '생일', '며칠'], reply: '잊지 않고 찾아와 주는 것만으로도 아이는 기뻐할 거예요. 오늘 마음을 특히 다정하게 전해 주세요.' },
+  { keys: ['괜찮', '힘들', '울'], reply: '힘들면 잠시 벤치에 앉아 쉬어가세요. 별빛 정원은 집사님을 위한 곳이기도 하답니다.' }
+];
+
+export const WISH_COLORS = [
+  { key: 'gold', label: '별빛 금', hex: '#ffd76a', three: 0xffd76a },
+  { key: 'rose', label: '복숭아', hex: '#ffa3b5', three: 0xffa3b5 },
+  { key: 'lilac', label: '라벤더', hex: '#c9b0ff', three: 0xc9b0ff },
+  { key: 'mint', label: '민트', hex: '#a5ead0', three: 0xa5ead0 },
+  { key: 'sky', label: '하늘', hex: '#9dd3ff', three: 0x9dd3ff }
+];
+
+export const PREMIUM_PLANS = [
+  { id: 'free', icon: '🌱', name: '기본 추모관', price: '무료', tag: '지금 체험 중', features: ['우리 아이 추모칸 3개 (평생 보관)', '사진 액자 · 추모 편지 · 기일/생일 D-day', '꽃다발 · 간식 · 장난감 · 별빛 등불 공양', '기억의 나무 소원등 · 위로 한마디'] },
+  { id: 'premium', icon: '💎', name: '프리미엄 추모관', price: '월 4,900원', tag: '출시 예정', features: ['무제한 앨범 — 우리 아이 사진 100장 아카이브', '프리미엄 전용 추모칸 · 황금 별빛 액자', '기일 · 생일 리마인드 알림', '고화질 평생 소장 앨범 · 가족 공동 초대', '광고 없는 조용한 정원'] }
+];
+
+export const HELP_LINES = [
+  '왼쪽 조이스틱으로 걸어 다닐 수 있어요.',
+  '화면을 드래그하면 정원을 둘러볼 수 있어요.',
+  '추모칸에 다가가면 꽃다발·간식·장난감·별빛 등불을 올릴 수 있어요.'
+];

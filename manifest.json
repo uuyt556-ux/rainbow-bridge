@@ -1,0 +1,18 @@
+{
+  "name": "별빛 무지개다리 — 반려동물 3D 온라인 추모관",
+  "short_name": "별빛 무지개다리",
+  "description": "반려동물을 위한 따뜻한 3D 온라인 추모관. 별빛 정원과 실내 추모관에서 우리 아이의 사진·위패·추모 편지를 평생 간직하고 꽃다발·간식·별빛 등불로 마음을 전해요.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "ko",
+  "dir": "ltr",
+  "theme_color": "#3b2f6b",
+  "background_color": "#fff7ee",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "./icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

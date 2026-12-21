@@ -535,25 +535,122 @@ export function drawWelcomeSign(canvas) {
   return canvas;
 }
 
-export function drawHallSign(canvas) {
+export function drawHallSign(canvas, opts = {}) {
+  const {
+    title = '별빛 추모관', sub = 'STARLIGHT MEMORIAL HALL',
+    bg1 = '#f8e8cf', bg2 = '#ecd4b0', border = '#c99a6b', ink = '#6d452c', ink2 = '#9a6f4a', icon = 'house'
+  } = opts;
   const W = 1200, H = 380;
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext('2d');
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#f8e8cf'); g.addColorStop(1, '#ecd4b0');
+  g.addColorStop(0, bg1); g.addColorStop(1, bg2);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = '#c99a6b'; ctx.lineWidth = 14; ctx.strokeRect(12, 12, W - 24, H - 24);
+  ctx.strokeStyle = border; ctx.lineWidth = 14; ctx.strokeRect(12, 12, W - 24, H - 24);
   ctx.strokeStyle = 'rgba(160,120,80,0.35)'; ctx.lineWidth = 3; ctx.strokeRect(28, 28, W - 56, H - 56);
-  // 작은 집 아이콘
-  ctx.save(); ctx.translate(W / 2, 104); ctx.strokeStyle = '#8a5c38'; ctx.lineWidth = 10; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(-78, 34); ctx.lineTo(-78, -26); ctx.lineTo(0, -66); ctx.lineTo(78, -26); ctx.lineTo(78, 34); ctx.closePath(); ctx.stroke();
-  drawHeartShape(ctx, 0, 2, 15, '#e88a8a');
+  // 아이콘 (테마별)
+  ctx.save(); ctx.translate(W / 2, 104);
+  if (icon === 'leaf') {
+    ctx.strokeStyle = ink; ctx.lineWidth = 9; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(0, 42); ctx.lineTo(0, -8); ctx.stroke();
+    ctx.fillStyle = 'rgba(127,191,149,0.85)';
+    ctx.beginPath(); ctx.moveTo(0, -6); ctx.bezierCurveTo(-72, -22, -66, -70, -8, -66); ctx.bezierCurveTo(-2, -44, -2, -22, 0, -6); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, -12); ctx.bezierCurveTo(72, -30, 68, -76, 10, -70); ctx.bezierCurveTo(3, -48, 1, -28, 0, -12); ctx.fill();
+  } else if (icon === 'moon') {
+    ctx.fillStyle = ink; ctx.beginPath();
+    ctx.arc(-8, -14, 44, 0.55, Math.PI * 2 - 0.55, false); ctx.arc(14, -20, 36, Math.PI * 2 - 0.95, 0.95, true); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = ink2; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-78, 40); ctx.quadraticCurveTo(-42, 22, 0, 24); ctx.quadraticCurveTo(44, 26, 80, 40); ctx.stroke();
+  } else if (icon === 'cloud') {
+    ctx.fillStyle = 'rgba(182,168,232,0.85)';
+    for (const [cx2, cy2, r] of [[-42, 0, 30], [-10, -22, 40], [30, -6, 34], [58, 8, 24], [-66, 12, 22]]) { ctx.beginPath(); ctx.arc(cx2, cy2, r, 0, Math.PI * 2); ctx.fill(); }
+    ctx.fillStyle = '#ffe08a'; drawStar(ctx, 78, -42, 13, '#ffe08a');
+  } else if (icon === 'book') {
+    ctx.fillStyle = ink;
+    ctx.beginPath(); ctx.moveTo(0, -42); ctx.quadraticCurveTo(-44, -62, -86, -48); ctx.lineTo(-86, 36); ctx.quadraticCurveTo(-44, 22, 0, 44); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0, -42); ctx.quadraticCurveTo(44, -62, 86, -48); ctx.lineTo(86, 36); ctx.quadraticCurveTo(44, 22, 0, 44); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = 'rgba(255,224,138,0.95)'; drawStar(ctx, 0, -56, 16, 'rgba(255,224,138,0.95)');
+  } else {
+    ctx.strokeStyle = ink; ctx.lineWidth = 10; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-78, 34); ctx.lineTo(-78, -26); ctx.lineTo(0, -66); ctx.lineTo(78, -26); ctx.lineTo(78, 34); ctx.closePath(); ctx.stroke();
+    drawHeartShape(ctx, 0, 2, 15, '#e88a8a');
+  }
   ctx.restore();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#6d452c'; ctx.font = `900 112px ${FONT}`;
-  ctx.fillText('별빛 추모관', W / 2, 248);
-  ctx.font = `600 38px ${FONT}`; ctx.fillStyle = '#9a6f4a';
-  ctx.fillText('STARLIGHT MEMORIAL HALL', W / 2, 332);
+  ctx.fillStyle = ink; ctx.font = `900 ${title.length > 9 ? 96 : 112}px ${FONT}`;
+  ctx.fillText(title, W / 2, 248);
+  ctx.font = `600 38px ${FONT}`; ctx.fillStyle = ink2;
+  ctx.fillText(sub, W / 2, 332);
+  return canvas;
+}
+
+/* ── 정원 종합 안내판 (별빛 추모관 1~5관 · 정원 구역) ── */
+export function drawGuideBoard(canvas, { title = '별빛 무지개다리 안내', outdoor = [], halls = [] } = {}, size = 1024) {
+  const W = 1024, H = 680;
+  const PW = Math.max(400, Math.round(size)), PH = Math.round(PW * H / W);
+  canvas.width = PW; canvas.height = PH;
+  const ctx = canvas.getContext('2d');
+  ctx.save(); ctx.scale(PW / W, PH / H);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#fff8ec'); g.addColorStop(1, '#ffeede');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = '#e2b48c'; ctx.lineWidth = 14; ctx.strokeRect(10, 10, W - 20, H - 20);
+  ctx.strokeStyle = 'rgba(200,150,110,0.4)'; ctx.lineWidth = 3; ctx.strokeRect(26, 26, W - 52, H - 52);
+  const cols = ['#ff9a9e', '#ffb98a', '#ffe08a', '#b8e6a8', '#a8d8ff', '#b9b4f0', '#e0b0ef'];
+  cols.forEach((c, i) => { ctx.strokeStyle = c; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(W / 2, 92, 62 - i * 7, Math.PI, Math.PI * 2); ctx.stroke(); });
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#6b4a3c'; ctx.font = `900 54px ${FONT}`;
+  ctx.fillText(title, W / 2, 128);
+  ctx.strokeStyle = '#edcfb4'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(70, 164); ctx.lineTo(W - 70, 164); ctx.stroke();
+  const drawList = (list, x0, colW, heading) => {
+    ctx.textAlign = 'left'; ctx.fillStyle = '#b0795a'; ctx.font = `800 30px ${FONT}`;
+    ctx.fillText(heading, x0, 204);
+    list.forEach((it, i) => {
+      const y = 258 + i * 66;
+      ctx.fillStyle = it.color || '#f0a896';
+      ctx.beginPath(); ctx.arc(x0 + 12, y, 10, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#5a4038'; ctx.font = `800 27px ${FONT}`;
+      ctx.fillText(it.name, x0 + 34, y - 1);
+      const nw = ctx.measureText(it.name).width;
+      ctx.fillStyle = '#9a7c6a'; ctx.font = `500 21px ${FONT}`;
+      ctx.fillText(' ' + (it.desc || ''), x0 + 40 + nw, y + 1);
+      if (it.badge) {
+        ctx.fillStyle = it.color || '#f0a896';
+        roundRect(ctx, x0 + colW - 86, y - 18, 66, 34, 10); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = `800 21px ${FONT}`; ctx.textAlign = 'center';
+        ctx.fillText(it.badge, x0 + colW - 53, y); ctx.textAlign = 'left';
+      }
+    });
+  };
+  drawList(outdoor, 70, 392, '정원 산책');
+  drawList(halls, 540, 414, '별빛 추모관 5개관');
+  ctx.textAlign = 'center'; ctx.fillStyle = '#a58a7c'; ctx.font = `600 22px ${FONT}`;
+  ctx.fillText('🧭 구역 이동 버튼으로 어디든 바로 갈 수 있어요', W / 2, H - 44);
+  ctx.restore();
+  return canvas;
+}
+
+/* ── 갤러리관 벽걸이 작품 (구름 · 무지개 · 별) ── */
+export function drawGalleryArt(canvas, variant = 0) {
+  const W = 360, H = 440;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const pal = [['#ffe9f0', '#e6e0ff'], ['#e8f6ef', '#fff3e0'], ['#eaf2ff', '#ffe8f4'], ['#fff6dc', '#e9e2ff']][variant % 4];
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, pal[0]); g.addColorStop(1, pal[1]);
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  const acc = ['#b6a8e8', '#7fbfa0', '#8fb8e8', '#f0b48a'][variant % 4];
+  // 부드러운 곡선 아치
+  ctx.strokeStyle = acc; ctx.lineWidth = 16; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.arc(W / 2, H * 0.72, 110, Math.PI, Math.PI * 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 10;
+  ctx.beginPath(); ctx.arc(W / 2, H * 0.72, 78, Math.PI, Math.PI * 2); ctx.stroke();
+  // 구름
+  ctx.fillStyle = 'rgba(255,255,255,0.92)';
+  for (const [cx, cy, r] of [[W * 0.32, H * 0.7, 26], [W * 0.4, H * 0.64, 34], [W * 0.52, H * 0.68, 30], [W * 0.68, H * 0.71, 24]]) { ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill(); }
+  // 별
+  drawStar(ctx, W * 0.74, H * 0.24, 22, '#ffd76a'); drawStar(ctx, W * 0.24, H * 0.3, 13, 'rgba(255,215,106,0.8)');
+  drawHeartShape(ctx, W * 0.52, H * 0.2, 11, 'rgba(255,160,180,0.7)');
   return canvas;
 }
 

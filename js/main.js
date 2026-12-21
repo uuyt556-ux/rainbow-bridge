@@ -15,6 +15,7 @@ import { createWorld } from './world.js';
 import { createGuardian } from './avatar.js';
 import { createProp } from './props.js';
 import { hexCss } from './art.js';
+import { createAmbientMusic } from './music.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -109,6 +110,19 @@ function teleportTo(x, z, yaw, camYaw, camPitch, camDist, snap = true) {
 
 /* ══════════════ 사운드 ══════════════ */
 let audioCtx = null;
+/* 은은한 배경음악 — 첫 사용자 터치/클릭에서 페이드인, 🔊 토글과 연동 */
+const music = createAmbientMusic();
+music.setEnabled(state.sound);
+let musicUnlocked = false;
+function unlockMusic() {
+  if (musicUnlocked) return;
+  musicUnlocked = true;
+  music.unlock();
+}
+window.addEventListener('pointerdown', unlockMusic, { passive: true });
+window.addEventListener('touchstart', unlockMusic, { passive: true });
+window.addEventListener('keydown', unlockMusic);
+document.addEventListener('visibilitychange', () => music.onVisibility(!document.hidden));
 function chime(kind = 'click') {
   if (!state.sound) return;
   try {
@@ -169,7 +183,7 @@ function initLabels() {
     p._labelEl = item.el;
   }
   for (const n of world.niches) {
-    const item = { el: makeLabel('nlabel--plot', ''), plot: n, pos: () => n.anchor, maxDist: 4.3, indoor: true };
+    const item = { el: makeLabel('nlabel--plot', ''), plot: n, pos: () => n.anchor, maxDist: 4.4, indoor: true, hallId: n.hallId || 'hall1' };
     labelItems.push(item);
     n._labelEl = item.el;
   }
@@ -194,19 +208,32 @@ function refreshPlotLabels() {
 function updateLabels() {
   const w = renderer.domElement.clientWidth, h = renderer.domElement.clientHeight;
   camera.updateMatrixWorld();
-  const insideHall = started && world.isInsideHall(player.x, player.z);
+  const curHall = started ? world.hallAt(player.x, player.z) : null;
+  const insideHall = !!curHall;
+  const placed = [];
   for (const it of labelItems) {
     const p = it.pos(_lv);
     const dist = Math.hypot(p.x - player.x, p.z - player.z);
     _pv.copy(p).project(camera);
     const behind = _pv.z > 1 || _pv.z < -1;
     const off = Math.abs(_pv.x) > 1.12 || Math.abs(_pv.y) > 1.15;
-    const wrongSide = it.always ? false : (!!it.indoor !== insideHall);
-    if (behind || off || wrongSide || dist > (it.maxDist || 30)) { it.el.classList.add('nlabel--hidden'); continue; }
+    const wrongSide = it.always ? false : (it.indoor ? (!curHall || it.hallId !== curHall.id) : !!curHall);
+    let maxDist = it.maxDist || 30;
+    // 빈 추모칸 · 프리미엄 라벨은 가까이 갔을 때만 (멀리서 겹쳐 보이지 않게)
+    if (!it.always && it.plot && !it.indoor && (it.plot.kind === 'premium' || (it.plot.kind === 'mine' && !it.plot.pet))) maxDist = 11.5;
+    if (behind || off || wrongSide || dist > maxDist) { it.el.classList.add('nlabel--hidden'); continue; }
+    const lx = (_pv.x * 0.5 + 0.5) * w, ly = (-_pv.y * 0.5 + 0.5) * h;
+    // 라벨 겹침 완화 — 이미 놓인 라벨과 너무 가까우면 잠시 숨김
+    if (!it.always) {
+      let clash = false;
+      for (const q of placed) { if (Math.abs(q.x - lx) < 64 && Math.abs(q.y - ly) < 27) { clash = true; break; } }
+      if (clash) { it.el.classList.add('nlabel--hidden'); continue; }
+    }
+    placed.push({ x: lx, y: ly });
     it.el.classList.remove('nlabel--hidden');
-    it.el.style.left = ((_pv.x * 0.5 + 0.5) * w).toFixed(1) + 'px';
-    it.el.style.top = ((-_pv.y * 0.5 + 0.5) * h).toFixed(1) + 'px';
-    it.el.style.opacity = dist > (it.maxDist || 30) * 0.72 ? '0.55' : '1';
+    it.el.style.left = lx.toFixed(1) + 'px';
+    it.el.style.top = ly.toFixed(1) + 'px';
+    it.el.style.opacity = dist > maxDist * 0.72 ? '0.55' : '1';
   }
   // NPC 말풍선
   if (npcBubble) {
@@ -408,10 +435,15 @@ function toggleSit() {
   sitAt(c);
 }
 function zoneNameAt(x, z) {
-  if (world.isInsideHall(x, z)) {
-    if (z < world.HALL.zMid - 0.1) return '🛋 추모관 휴게실';
-    if (z > world.HALL.zS - 0.6 && Math.abs(x) < 1.6) return '🏛 추모관 입구';
-    return '🏛 별빛 추모관';
+  const hall = world.hallAt(x, z);
+  if (hall) {
+    if (hall.id === 'hall1') {
+      if (z < world.HALL.zMid - 0.1) return '🛋 추모관 휴게실';
+      if (z > world.HALL.zS - 0.6 && Math.abs(x) < 1.6) return '🏛 추모관 입구';
+      return '🏛 별빛 추모관 1관';
+    }
+    const shortName = { hall2: '2관 온실 보타닉관', hall3: '3관 한옥 달빛관', hall4: '4관 구름 갤러리관', hall5: '5관 별빛 도서관관' }[hall.id];
+    return '🏛 ' + (shortName || hall.label);
   }
   if (Math.abs(x) <= 1.7 && Math.abs(z) <= 7.2) return '🌈 무지개다리';
   if (z < -22.5 && Math.abs(x) < 9) return '🏛 별빛 추모관 앞뜰';
@@ -1075,7 +1107,7 @@ function bindHud() {
   const sb = $('#soundBtn');
   const syncSound = () => { sb.textContent = state.sound ? '🔊' : '🔇'; sb.setAttribute('aria-pressed', state.sound ? 'true' : 'false'); };
   syncSound();
-  sb.addEventListener('click', () => { state.sound = !state.sound; saveState(state); syncSound(); if (state.sound) chime('click'); });
+  sb.addEventListener('click', () => { state.sound = !state.sound; saveState(state); syncSound(); music.setEnabled(state.sound); if (state.sound) { unlockMusic(); chime('click'); } toast(state.sound ? '🎵 은은한 배경음악을 켰어요' : '🔇 소리를 꺼 두었어요', 1700); });
   // 프롬프트
   $('#prompt').addEventListener('click', triggerPrompt);
   $('#btnSit').addEventListener('click', toggleSit);
@@ -1171,6 +1203,7 @@ function enterGarden() {
   setTimeout(() => { $('#entryGate').hidden = true; }, 400);
   $('#hud').hidden = false;
   started = true;
+  unlockMusic();
   teleportTo(0, 14.8, Math.PI, 0, 0.36, 6.6, true);
   setZoneChip('🌸 입구 정원', true);
   chime('welcome');
@@ -1196,17 +1229,19 @@ window.addEventListener('resize', resize);
 function updateCamera(dt) {
   const y = world.heightAt(player.x, player.z);
   const tx = player.x, ty = y + (sitState ? 0.92 : 1.2), tz = player.z;
-  const inside = started && world.isInsideHall(player.x, player.z);
-  const pitch = inside ? Math.min(player.camPitch, 0.34) : player.camPitch;
-  const dist = inside ? Math.min(player.camDist, 5.2) : player.camDist;
+  const hall = started ? world.hallAt(player.x, player.z) : null;
+  const inside = !!hall;
+  const pitch = inside ? Math.min(player.camPitch, hall.camPitchMax || 0.34) : player.camPitch;
+  const dist = inside ? Math.min(player.camDist, hall.camDistMax || 5.2) : player.camDist;
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   let desX = tx + Math.sin(player.camYaw) * cp * dist;
   let desY = ty + sp * dist;
   let desZ = tz + Math.cos(player.camYaw) * cp * dist;
-  if (inside) {
-    desX = clamp(desX, -4.45, 4.45);
-    desZ = clamp(desZ, -40.65, -27.45);
-    desY = Math.min(desY, 3.5);
+  if (inside && hall.camClamp) {
+    const cc = hall.camClamp;
+    desX = clamp(desX, cc.x0, cc.x1);
+    desZ = clamp(desZ, cc.z0, cc.z1);
+    desY = Math.min(desY, cc.yMax);
   }
   const k = 1 - Math.exp(-dt * 9);
   camera.position.x += (desX - camera.position.x) * k;
@@ -1323,7 +1358,7 @@ window.__rb = {
     guardianAction: guardian ? guardian.getAction() : null, autoWalk: !!autoWalk,
     plots: world.plots.map((p) => ({ id: p.id, kind: p.kind, hasPet: !!p.pet, offerings: p.offerings.length, hasPhoto: !!(p.pet && photoData.has(p.id)) })),
     niches: world.niches.map((n) => ({ id: n.id, kind: n.kind, side: n.side, z: n.zc, hasPet: !!n.pet, offerings: n.offerings.length, hasPhoto: !!(n.pet && photoData.has(n.id)) })),
-    insideHall: world.isInsideHall(player.x, player.z),
+    insideHall: world.isInsideHall(player.x, player.z), hall: (world.hallAt(player.x, player.z) || {}).id || null,
     remind: $('#remindText') ? $('#remindText').textContent : '',
     photoCount: photoData.size
   }),
@@ -1336,7 +1371,12 @@ window.__rb = {
   ctxLost: () => renderer.getContext().isContextLost(),
   hideAvatar: (h) => { if (guardian) guardian.group.visible = !h; },
   gotoZone: (id) => { const z = ZONES.find((q) => q.id === id); if (z) gotoZone(z); },
-  snap: () => { snapCamera(); }
+  snap: () => { snapCamera(); },
+  world,
+  info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures }),
+  music: () => music.getState(),
+  musicUnlock: () => { unlockMusic(); return music.getState(); },
+  hallAt: () => { const h = world.hallAt(player.x, player.z); return h ? h.id : null; }
 };
 
 init();

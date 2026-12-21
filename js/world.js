@@ -1,6 +1,7 @@
 /* ============================================================
-   별빛 무지개다리 — 3D 추모 정원 월드 (v1.0.0)
+   별빛 무지개다리 — 3D 추모 정원 월드 (v1.1.0)
    무지개다리 · 별빛 연못 · 기억의 나무 광장 · 내/샘플 추모 정원
+   별빛 추모관 5개관 (1관 + 2관 온실 · 3관 한옥 · 4관 갤러리 · 5관 도서관)
    ============================================================ */
 import * as THREE from '../vendor/three.module.min.js';
 import {
@@ -8,11 +9,12 @@ import {
   ParticlePool, noMip
 } from './fx.js';
 import {
-  drawPetPortrait, drawFramePlaceholder, drawPlaque, drawSignBoard, drawNotesBoard, drawWelcomeSign, drawHallSign, drawPhotoIntoCtx,
+  drawPetPortrait, drawFramePlaceholder, drawPlaque, drawSignBoard, drawNotesBoard, drawWelcomeSign, drawHallSign, drawGuideBoard, drawGalleryArt, drawPhotoIntoCtx,
   drawMiniCard, drawUrnPlate, roundRect, wrapText, hexCss
 } from './art.js';
 import { createProp, makeGlowSprite } from './props.js';
-import { SAMPLE_PETS, WISH_COLORS } from './data.js';
+import { buildNewHalls } from './halls.js';
+import { SAMPLE_PETS, WISH_COLORS, HALL_GUIDE } from './data.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -24,23 +26,23 @@ const PRESETS = {
     skyTop: '#8fcbf3', skyMid: '#d7ecfb', skyBot: '#fff2e2', fog: '#eaf1f3', fogNear: 34, fogFar: 92,
     hemiSky: '#e4f1ff', hemiGround: '#ffe4cc', hemiInt: 1.12, dir: '#fff3d6', dirInt: 2.05, dirPos: [26, 42, 20],
     sunOp: 0.95, moonOp: 0, sunPos: [58, 88, -74], stars: 0, fireflies: 0, glow: 0.2, lantern: 0.5,
-    rainbow: 0.55, pondE: 0.2, pondStars: 0.12, exposure: 1.02, starFruit: 0.4, indoor: 0.55
+    rainbow: 0.55, pondE: 0.2, pondStars: 0.12, exposure: 1.02, starFruit: 0.4, indoor: 0.55, flowerGlow: 0.0
   },
   sunset: {
     skyTop: '#6558a6', skyMid: '#f08f7c', skyBot: '#ffe2a6', fog: '#efb99b', fogNear: 28, fogFar: 86,
     hemiSky: '#ffd6b8', hemiGround: '#a4808f', hemiInt: 0.9, dir: '#ffb070', dirInt: 1.9, dirPos: [-34, 12, -20],
     sunOp: 1, moonOp: 0, sunPos: [-50, 15, -106], stars: 0.42, fireflies: 0.45, glow: 0.7, lantern: 0.95,
-    rainbow: 0.5, pondE: 0.34, pondStars: 0.62, exposure: 1.0, starFruit: 0.9, indoor: 0.85
+    rainbow: 0.5, pondE: 0.34, pondStars: 0.62, exposure: 1.0, starFruit: 0.9, indoor: 0.85, flowerGlow: 0.34, flowerHue: 1
   },
   night: {
     skyTop: '#0c1135', skyMid: '#20275f', skyBot: '#4b4688', fog: '#262b5c', fogNear: 26, fogFar: 84,
     hemiSky: '#6f80d6', hemiGround: '#2d2e57', hemiInt: 0.68, dir: '#b9c8ff', dirInt: 1.0, dirPos: [-16, 30, -14],
     sunOp: 0, moonOp: 1, sunPos: [42, 68, -96], stars: 1, fireflies: 1, glow: 1.0, lantern: 1.25,
-    rainbow: 0.3, pondE: 0.44, pondStars: 1, exposure: 0.98, starFruit: 1.35, indoor: 1.15
+    rainbow: 0.3, pondE: 0.44, pondStars: 1, exposure: 0.98, starFruit: 1.35, indoor: 1.15, flowerGlow: 1.0, flowerHue: 2
   }
 };
 const COLOR_KEYS = ['skyTop', 'skyMid', 'skyBot', 'fog', 'hemiSky', 'hemiGround', 'dir'];
-const NUM_KEYS = ['fogNear', 'fogFar', 'hemiInt', 'dirInt', 'sunOp', 'moonOp', 'stars', 'fireflies', 'glow', 'lantern', 'rainbow', 'pondE', 'pondStars', 'exposure', 'starFruit', 'indoor'];
+const NUM_KEYS = ['fogNear', 'fogFar', 'hemiInt', 'dirInt', 'sunOp', 'moonOp', 'stars', 'fireflies', 'glow', 'lantern', 'rainbow', 'pondE', 'pondStars', 'exposure', 'starFruit', 'indoor', 'flowerGlow', 'flowerHue'];
 const VEC_KEYS = ['dirPos', 'sunPos'];
 
 /* ── 다리 아치 높이 ── */
@@ -55,7 +57,12 @@ const PATH_DISCS = [
   { x: 0, z: 14.6, r: 5.4 },
   { x: 0, z: -15.5, r: 7.2 },
   { x: -16, z: -2.0, r: 2.9 },
-  { x: 16, z: -2.0, r: 2.9 }
+  { x: 16, z: -2.0, r: 2.9 },
+  { x: 0, z: -46.2, r: 5.4 },
+  { x: -24, z: -23.2, r: 3.2 },
+  { x: 24, z: -23.2, r: 3.2 },
+  { x: -13.5, z: -49.9, r: 3.0 },
+  { x: 13.5, z: -49.9, r: 3.0 }
 ];
 const PATH_SEGS = [
   { a: [0, 10.0], b: [0, 6.7], w: 1.9 },
@@ -66,7 +73,27 @@ const PATH_SEGS = [
   { a: [4.0, 12.6], b: [11.0, 8.2], w: 1.5 },
   { a: [11.0, 8.2], b: [16, 3.2], w: 1.5 },
   { a: [16, 3.2], b: [16, -7.8], w: 1.9 },
-  { a: [0, -21.0], b: [0, -27.4], w: 1.7 }
+  { a: [0, -21.0], b: [0, -27.4], w: 1.7 },
+  // 1관 옆으로 도는 길 → 북쪽 추모관 광장
+  { a: [-7.6, -27.8], b: [-7.6, -42.6], w: 1.7 },
+  { a: [-7.6, -42.6], b: [-4.2, -45.0], w: 1.7 },
+  { a: [7.6, -27.8], b: [7.6, -42.6], w: 1.7 },
+  { a: [7.6, -42.6], b: [4.2, -45.0], w: 1.7 },
+  // 추모관 광장 → 4관 · 5관
+  { a: [-4.0, -46.4], b: [-9.4, -49.8], w: 1.7 },
+  { a: [-9.4, -49.8], b: [-13.5, -49.9], w: 1.7 },
+  { a: [4.0, -46.4], b: [9.4, -49.8], w: 1.7 },
+  { a: [9.4, -49.8], b: [13.5, -49.9], w: 1.7 },
+  // 기억의 나무 광장 · 서쪽 길 → 2관
+  { a: [-5.2, -17.6], b: [-15.4, -21.0], w: 1.7 },
+  { a: [-15.4, -21.0], b: [-24, -23.2], w: 1.7 },
+  { a: [-16, -7.8], b: [-19.6, -15.6], w: 1.6 },
+  { a: [-19.6, -15.6], b: [-24, -23.2], w: 1.6 },
+  // 기억의 나무 광장 · 동쪽 길 → 3관
+  { a: [5.2, -17.6], b: [15.4, -21.0], w: 1.7 },
+  { a: [15.4, -21.0], b: [24, -23.2], w: 1.7 },
+  { a: [16, -7.8], b: [19.6, -15.6], w: 1.6 },
+  { a: [19.6, -15.6], b: [24, -23.2], w: 1.6 }
 ];
 function distSeg(px, pz, s) {
   const ax = s.a[0], az = s.a[1], bx = s.b[0], bz = s.b[1];
@@ -100,8 +127,23 @@ const LAMP_POS = [
   [2.9, 11.0], [-2.9, 11.0], [12.6, 9.6], [-12.6, 9.6],
   [13.4, 2.6], [18.6, 2.6], [-13.4, 2.6], [-18.6, 2.6],
   [13.4, -8.6], [18.6, -8.6], [-13.4, -8.6], [-18.6, -8.6],
-  [2.9, -9.4], [-2.9, -9.4]
+  [2.9, -9.4], [-2.9, -9.4],
+  // 추모관 단지 가로등
+  [-8.9, -30.5], [8.9, -30.5], [-8.9, -39.8], [8.9, -39.8],
+  [-2.9, -44.2], [2.9, -44.2], [-18.2, -22.3], [18.2, -22.3],
+  [-11.0, -48.3], [11.0, -48.3]
 ];
+
+/* 별빛 추모관 5개관 메타 (1관은 기존 그대로, 2~5관은 신규 대형 추모관 — 5관이 가장 크고 웅장한 시그니처) */
+const HALL_META = [
+  { id: 'hall1', label: '1관', cx: 0, halfW: 5.0, zS: -27.05, zN: -41.05, H: 3.95, camPitchMax: 0.34, camDistMax: 5.2 },
+  { id: 'hall2', label: '2관', cx: -24, halfW: 7.0, zS: -25.6, zN: -43.6, H: 5.0, camPitchMax: 0.4, camDistMax: 6.0 },
+  { id: 'hall3', label: '3관', cx: 24, halfW: 7.0, zS: -25.6, zN: -43.6, H: 4.2, camPitchMax: 0.4, camDistMax: 5.8 },
+  { id: 'hall4', label: '4관', cx: -13.5, halfW: 8.0, zS: -51.8, zN: -70.8, H: 6.6, camPitchMax: 0.44, camDistMax: 6.8 },
+  { id: 'hall5', label: '5관', cx: 13.5, halfW: 9.5, zS: -51.8, zN: -75.8, H: 8.4, camPitchMax: 0.46, camDistMax: 7.6 }
+];
+const hallBox = (h) => ({ x0: h.cx - h.halfW - 0.05, x1: h.cx + h.halfW + 0.05, z0: h.zN - 0.05, z1: h.zS + 0.12 });
+HALL_META.forEach((h) => { h.camClamp = { x0: h.cx - h.halfW + 0.55, x1: h.cx + h.halfW - 0.55, z0: h.zN + 0.42, z1: h.zS - 0.42, yMax: h.H - 0.45 }; });
 
 export function createWorld({ renderer }) {
   const scene = new THREE.Scene();
@@ -119,6 +161,8 @@ export function createWorld({ renderer }) {
   const pools = [];        // { mat, base }
   const indoorGlows = [];  // 실내 조명 글로우 — opacity = base * cur.indoor
   const lanternMats = [];  // { mat, base }  emissiveIntensity = base * cur.lantern
+  const flowerMats = [];   // { mat, base, night }  잔디·화단 들꽃 — 밤에 은은하게 발광
+  let flowerHaloMat = null;
   const skyRainbowMats = []; // { mat, base }
   const interiorLights = [];
   const colliders = [];    // { x, z, r }
@@ -128,7 +172,8 @@ export function createWorld({ renderer }) {
   const regIndoorGlow = (sp, base) => { indoorGlows.push({ mat: sp.material, base }); return sp };
   const regLantern = (mat, base) => { lanternMats.push({ mat, base }); return mat; };
   const addCollider = (x, z, r) => colliders.push({ x, z, r });
-  const isInsideHall = (x, z) => x > -5.05 && x < 5.05 && z < -26.95 && z > -41.1;
+  const isInsideHall = (x, z) => HALL_META.some((h) => { const b = hallBox(h); return x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1; });
+  const hallAt = (x, z) => HALL_META.find((h) => { const b = hallBox(h); return x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1; }) || null;
 
   /* ══════════════ 하늘 · 별 · 해 · 달 ══════════════ */
   const skyCanvas = document.createElement('canvas'); skyCanvas.width = 16; skyCanvas.height = 512;
@@ -200,7 +245,7 @@ export function createWorld({ renderer }) {
   const amb = new THREE.AmbientLight(0xffe9d8, 0.25); scene.add(amb);
 
   /* ══════════════ 지면 ══════════════ */
-  const GS = 2048, G_SIZE = 88, G_MINX = -44, G_MINZ = -46;
+  const GS = 2048, G_SIZE = 144, G_MINX = -72, G_MINZ = -92;
   const gcv = document.createElement('canvas'); gcv.width = GS; gcv.height = GS;
   const gctx = gcv.getContext('2d');
   const toG = (x, z) => [(x - G_MINX) / G_SIZE * GS, (z - G_MINZ) / G_SIZE * GS];
@@ -260,6 +305,15 @@ export function createWorld({ renderer }) {
     ring(0, 14.6, 0.8, 'rgba(255,255,255,0.6)', 3);
     ring(0, -15.5, 6.1, 'rgba(214,180,150,0.55)', 4); ring(0, -15.5, 4.2, 'rgba(214,180,150,0.45)', 3); ring(0, -15.5, 2.2, 'rgba(255,255,255,0.5)', 3);
     ring(-16, -2.0, 2.3, 'rgba(214,180,150,0.55)', 4); ring(16, -2.0, 2.3, 'rgba(214,180,150,0.55)', 4);
+    // 추모관 광장 · 각 관 앞뜰 무늬
+    ring(0, -46.2, 4.7, 'rgba(214,180,150,0.55)', 4); ring(0, -46.2, 2.9, 'rgba(214,180,150,0.45)', 3); ring(0, -46.2, 1.0, 'rgba(255,255,255,0.6)', 3);
+    ring(-24, -23.2, 2.5, 'rgba(214,180,150,0.55)', 4); ring(24, -23.2, 2.5, 'rgba(214,180,150,0.55)', 4);
+    ring(-13.5, -49.9, 2.4, 'rgba(214,180,150,0.55)', 4); ring(13.5, -49.9, 2.4, 'rgba(214,180,150,0.55)', 4);
+    // 추모관 광장 별 무늬
+    { const [px0, py0] = toG(0, -46.2);
+      gctx.strokeStyle = 'rgba(255,246,230,0.75)'; gctx.lineWidth = 4; gctx.beginPath();
+      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5; const rad = (i % 2 === 0 ? 1.7 : 0.75) * SC; const px = px0 + Math.cos(a) * rad, py = py0 + Math.sin(a) * rad; if (i === 0) gctx.moveTo(px, py); else gctx.lineTo(px, py); }
+      gctx.closePath(); gctx.stroke(); }
     // 디딤돌 (길 위 작은 타원)
     for (const s of PATH_SEGS) {
       const len = Math.hypot(s.b[0] - s.a[0], s.b[1] - s.a[1]);
@@ -288,7 +342,7 @@ export function createWorld({ renderer }) {
   groundTex.colorSpace = THREE.SRGBColorSpace; groundTex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const groundMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 1, metalness: 0 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(G_SIZE, G_SIZE), groundMat);
-  ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0, -2); scene.add(ground);
+  ground.rotation.x = -Math.PI / 2; ground.position.set(0, 0, -16); scene.add(ground);
   const farGround = new THREE.Mesh(new THREE.CircleGeometry(190, 40), new THREE.MeshStandardMaterial({ color: 0x8fc38b, roughness: 1 }));
   farGround.rotation.x = -Math.PI / 2; farGround.position.y = -0.06; scene.add(farGround);
 
@@ -541,7 +595,8 @@ export function createWorld({ renderer }) {
   baseSoil.position.y = 0.12; treeGroup.add(baseSoil);
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * TAU;
-    const fm = new THREE.MeshStandardMaterial({ color: [0xffb3c6, 0xfff0d0, 0xd8c8ff, 0xffd6a0][i % 4], roughness: 0.7 });
+    const fm = new THREE.MeshStandardMaterial({ color: [0xffb3c6, 0xfff0d0, 0xd8c8ff, 0xffd6a0][i % 4], roughness: 0.7, emissive: [0xffb3c6, 0xfff0d0, 0xd8c8ff, 0xffd6a0][i % 4], emissiveIntensity: 0.05 });
+    flowerMats.push({ mat: fm, night: 1.8 });
     const fl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 6), fm);
     fl.position.set(Math.cos(a) * 1.9, 0.42, Math.sin(a) * 1.9); treeGroup.add(fl);
     const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.025, 0.22, 5), new THREE.MeshStandardMaterial({ color: 0x6aa872, roughness: 0.9 }));
@@ -607,6 +662,9 @@ export function createWorld({ renderer }) {
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.16 });
     const face = new THREE.Mesh(new THREE.PlaneGeometry(1.98, 1.24), mat);
     face.position.set(0, 1.58, 0.036); g.add(face);
+    // 양면 안내판 — 뒤에서 바라봐도 글자가 바로 보이게 뒷면 글씨판 추가
+    const faceBack = new THREE.Mesh(new THREE.PlaneGeometry(1.98, 1.24), mat);
+    faceBack.position.set(0, 1.58, -0.076); faceBack.rotation.y = Math.PI; g.add(faceBack);
     // 작은 램프
     const lampMat = regLantern(new THREE.MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffcc6a, emissiveIntensity: 0.6, roughness: 0.4 }), 1.2);
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), lampMat); lamp.position.set(0, 2.5, 0.08); g.add(lamp);
@@ -621,6 +679,46 @@ export function createWorld({ renderer }) {
   function refreshBoards(notes) {
     boardA.update(notes.slice(0, 4)); boardB.update(notes.slice(4, 8));
   }
+
+  // 정원 종합 안내판 (별빛 추모관 1~5관 · 정원 구역) — 양면
+  const GUIDE_OUTDOOR = [
+    { name: '무지개다리', desc: '일곱 빛깔 아치 다리', color: '#ff9a9e' },
+    { name: '별빛 연못', desc: '별빛 등불이 떠다니는 연못', color: '#8fb8e8' },
+    { name: '기억의 나무 광장', desc: '소원등 · 위로 한마디', color: '#9fd6a4' },
+    { name: '내 아이 추모 정원', desc: '우리 아이 추모칸', color: '#f0a896' },
+    { name: '샘플 추모 정원', desc: '다른 보호자들의 기억', color: '#c6b4ef' }
+  ];
+  function makeGuideBoard(x, z, ry) {
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry;
+    const wood = new THREE.MeshStandardMaterial({ color: 0xe8c9a8, roughness: 0.85 });
+    const woodD = new THREE.MeshStandardMaterial({ color: 0xc99a6b, roughness: 0.85 });
+    for (const sx of [-1.05, 1.05]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 2.4, 8), wood);
+      post.position.set(sx, 1.2, 0); g.add(post);
+    }
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(2.72, 1.88, 0.1), new THREE.MeshStandardMaterial({ color: 0xf6e3c8, roughness: 0.8 }));
+    frame.position.set(0, 1.66, -0.02); g.add(frame);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(2.94, 0.14, 0.3), woodD); cap.position.set(0, 2.66, 0); g.add(cap);
+    const cv = document.createElement('canvas');
+    drawGuideBoard(cv, {
+      title: '별빛 무지개다리 안내',
+      outdoor: GUIDE_OUTDOOR,
+      halls: HALL_GUIDE.map((h) => ({ badge: h.badge, name: h.name, desc: h.desc, color: h.color }))
+    }, 1024);
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.2 });
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(2.54, 1.69), mat); face.position.set(0, 1.68, 0.034); g.add(face);
+    const faceBack = new THREE.Mesh(new THREE.PlaneGeometry(2.54, 1.69), mat); faceBack.position.set(0, 1.68, -0.074); faceBack.rotation.y = Math.PI; g.add(faceBack);
+    const lampMat = regLantern(new THREE.MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffcc6a, emissiveIntensity: 0.6, roughness: 0.4 }), 1.2);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), lampMat); lamp.position.set(0, 2.86, 0.06); g.add(lamp);
+    const sp = makeGlowSprite(glowTex, 0xffd88a, 1.3, 0); sp.position.copy(lamp.position); g.add(sp); regGlow(sp, 0.7);
+    scene.add(g); addCollider(x, z, 1.35); return g;
+  }
+  makeGuideBoard(4.2, 10.4, -0.34);   // 입구 정원 — 들어오는 길가 종합 안내판
+  makeGuideBoard(-2.0, -51.6, 0.36);  // 추모관 단지 광장 (4관·5관 사이 — 광장에서 바라보는 종합 안내판)
+  makeGuideBoard(20.4, -25.0, -0.57); // 3관 앞뜰 분기점
+
 
   // 벤치
   function makeBench(x, z, ry) {
@@ -663,6 +761,16 @@ export function createWorld({ renderer }) {
   const plotFlowerInst = [];
   const niches = [];
   const nicheById = {};
+  // 앉을 수 있는 자리 (벤치 · 라운지 의자 · 복도 스툴 · 신규 추모관 2~5관)
+  const seats = [
+    { id: 'bench-l', label: '기억의 나무 벤치', x: -5.7, z: -13.8, yaw: Math.atan2(0 - -5.7, -15.5 - -13.8), y: 0, lower: 0, standX: -4.45, standZ: -14.2 },
+    { id: 'bench-r', label: '기억의 나무 벤치', x: 5.7, z: -13.8, yaw: Math.atan2(0 - 5.7, -15.5 - -13.8), y: 0, lower: 0, standX: 4.45, standZ: -14.2 },
+    { id: 'chair-l', label: '추모관 휴게실 의자', x: -1.32, z: -37.6, yaw: Math.PI / 2, y: 0.045, lower: 0, standX: -2.3, standZ: -37.6 },
+    { id: 'chair-r', label: '추모관 휴게실 의자', x: 1.32, z: -37.6, yaw: -Math.PI / 2, y: 0.045, lower: 0, standX: 2.3, standZ: -37.6 },
+    { id: 'chair-b', label: '추모관 휴게실 의자', x: 0, z: -39.2, yaw: Math.PI, y: 0.045, lower: 0, standX: 0, standZ: -40.05 },
+    { id: 'stool-l', label: '추모관 스툴', x: -3.75, z: -28.95, yaw: Math.PI / 2, y: 0.045, lower: 0, standX: -2.85, standZ: -28.95 },
+    { id: 'stool-r', label: '추모관 스툴', x: 3.75, z: -28.95, yaw: -Math.PI / 2, y: 0.045, lower: 0, standX: 2.85, standZ: -28.95 }
+  ];
   const pairedById = new Map();   // id → [실외 플롯, 실내 추모칸, ...]
   const photoCanvasFor = () => document.createElement('canvas');
 
@@ -854,8 +962,12 @@ export function createWorld({ renderer }) {
   {
     const n = plotFlowerInst.length;
     const stemI = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.018, 0.022, 0.26, 5), new THREE.MeshStandardMaterial({ color: 0x6aa872, roughness: 0.9 }), n);
-    const headI = new THREE.InstancedMesh(new THREE.SphereGeometry(0.095, 7, 6), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, emissive: 0xffffff, emissiveIntensity: 0.06 }), n);
-    const coreI = new THREE.InstancedMesh(new THREE.SphereGeometry(0.036, 5, 4), new THREE.MeshStandardMaterial({ color: 0xffe08a, roughness: 0.6 }), n);
+    const plotFlowerHeadMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.65, emissive: 0xfff0d8, emissiveIntensity: 0.06 });
+    flowerMats.push({ mat: plotFlowerHeadMat, night: 1.5 });
+    const headI = new THREE.InstancedMesh(new THREE.SphereGeometry(0.095, 7, 6), plotFlowerHeadMat, n);
+    const plotFlowerCoreMat = new THREE.MeshStandardMaterial({ color: 0xffe08a, roughness: 0.6, emissive: 0xffd76a, emissiveIntensity: 0.2 });
+    flowerMats.push({ mat: plotFlowerCoreMat, base: 0.2, night: 1.6 });
+    const coreI = new THREE.InstancedMesh(new THREE.SphereGeometry(0.036, 5, 4), plotFlowerCoreMat, n);
     plotFlowerInst.forEach((f, i) => {
       dummy.position.set(f.x, f.y + 0.13 * f.s, f.z); dummy.rotation.set(0, f.ry, 0); dummy.scale.set(1, f.s, 1); dummy.updateMatrix(); stemI.setMatrixAt(i, dummy.matrix);
       dummy.position.set(f.x, f.y + 0.3 * f.s, f.z); dummy.rotation.set(0.35, f.ry, 0.25); dummy.scale.set(f.s, f.s * 0.75, f.s); dummy.updateMatrix(); headI.setMatrixAt(i, dummy.matrix);
@@ -1236,6 +1348,12 @@ export function createWorld({ renderer }) {
     }
   }
   for (const p of plots) { const pairs = pairedById.get(p.id) || []; pairs.unshift(p); pairedById.set(p.id, pairs); }
+  // ── 별빛 추모관 2~5관 (테마별 대형 추모관) ──
+  buildNewHalls({
+    scene, renderer, glowTex, regGlow, regIndoorGlow, regLantern, interiorLights, addCollider, addPool,
+    niches, nicheById, pairedById, seats, miniCardTex, genericPlateTex, HALL_META,
+    aniso: Math.min(8, renderer.capabilities.getMaxAnisotropy())
+  });
   for (const def of PLOT_DEFS) {
     if (!def.defaultOffer) continue;
     for (const d of (pairedById.get(def.id) || [])) { if (d.isNiche) d.addOffering(def.defaultOffer); }
@@ -1265,8 +1383,9 @@ export function createWorld({ renderer }) {
     arc.position.set(0, 3.45, 0); g.add(arc);
     const cv = document.createElement('canvas'); drawWelcomeSign(cv);
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.2, side: THREE.DoubleSide });
+    const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.85, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.2 });
     const banner = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 1.295), mat); banner.position.set(0, 4.55, 0.02); g.add(banner);
+    const bannerBack = new THREE.Mesh(new THREE.PlaneGeometry(3.7, 1.295), mat); bannerBack.position.set(0, 4.55, -0.01); bannerBack.rotation.y = Math.PI; g.add(bannerBack);
     for (const sx of [-1.85, 1.85]) { const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.6, 5), cream); cord.position.set(sx, 3.72, 0.02); g.add(cord); }
     for (const sx of [-2.75, 2.75]) {
       const lampMat = regLantern(new THREE.MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffcc6a, emissiveIntensity: 0.6, roughness: 0.4 }), 1.25);
@@ -1295,7 +1414,7 @@ export function createWorld({ renderer }) {
   /* ══════════════ 배경 나무 · 수풀 ══════════════ */
   {
     const bTrunk = new THREE.MeshStandardMaterial({ color: 0x8d6248, roughness: 0.95 });
-    const positions = [[-25, -14, 1.05, 0x9fd6a4], [25.5, -13, 1.15, 0x8fcfa8], [-24, 8.5, 0.95, 0xffd0dc], [24.5, 8.0, 1.0, 0x9fd6a4], [-8.5, -26.5, 1.1, 0x8fcfa8], [9.5, -26.8, 1.05, 0xb7dfb2], [-26, -2, 0.9, 0x9fd6a4], [26.2, -2.5, 0.95, 0xffd0dc], [-22, 15.5, 0.85, 0x9fd6a4], [22.5, 15.0, 0.9, 0xc3e6c0]];
+    const positions = [[-33, -15, 1.05, 0x9fd6a4], [32.5, -14, 1.15, 0x8fcfa8], [-24, 8.5, 0.95, 0xffd0dc], [24.5, 8.0, 1.0, 0x9fd6a4], [-28.5, -50.5, 1.05, 0x8fcfa8], [30.5, -28.5, 0.95, 0xb7dfb2], [-26, -2, 0.9, 0x9fd6a4], [26.2, -2.5, 0.95, 0xffd0dc], [-22, 15.5, 0.85, 0x9fd6a4], [22.5, 15.0, 0.9, 0xc3e6c0], [-34.5, -39, 1.2, 0x8fcfa8], [34.5, -39, 1.2, 0xb7dfb2], [-25.5, -47.5, 1.1, 0x9fd6a4], [25.8, -47.5, 1.1, 0x9fd6a4], [-26, -63, 1.15, 0x8fcfa8], [28.5, -68, 1.2, 0xb7dfb2], [4.2, -80, 1.15, 0x9fd6a4], [23.5, -80, 1.1, 0x8fcfa8], [-5, -80, 1.05, 0xb7dfb2]];
     positions.forEach(([x, z, s, c]) => {
       const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s); scene.add(g);
       const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, 3.4, 10), bTrunk); tr.position.y = 1.7; g.add(tr);
@@ -1317,7 +1436,9 @@ export function createWorld({ renderer }) {
       // 수풀 꽃 몇 점
       for (let k = 0; k < 4; k++) {
         const a = (k / 4) * TAU + i;
-        const f = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), new THREE.MeshStandardMaterial({ color: [0xffb3c6, 0xfff0d0, 0xffd6a0, 0xd8c8ff][(i + k) % 4], roughness: 0.7 }));
+        const bfm = new THREE.MeshStandardMaterial({ color: [0xffb3c6, 0xfff0d0, 0xffd6a0, 0xd8c8ff][(i + k) % 4], roughness: 0.7, emissive: [0xffb3c6, 0xfff0d0, 0xffd6a0, 0xd8c8ff][(i + k) % 4], emissiveIntensity: 0.05 });
+        flowerMats.push({ mat: bfm, night: 1.6 });
+        const f = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), bfm);
         f.position.set(Math.cos(a) * 0.5, 0.62, Math.sin(a) * 0.5); g.add(f);
       }
       addCollider(x, z, 0.72);
@@ -1327,51 +1448,78 @@ export function createWorld({ renderer }) {
   /* ══════════════ 잔디 · 들꽃 (인스턴스) ══════════════ */
   {
     const okSpot = (x, z, pad) => {
-      if (x < -33 || x > 33 || z < -43 || z > 28) return false;
+      if (x < -46 || x > 46 || z < -84 || z > 28) return false;
       if (onPath(x, z, pad)) return false;
       const e = (x * x) / (10.2 * 10.2) + (z * z) / (7.3 * 7.3);
       if (e < 1) return false;
       for (const c of colliders) if (Math.hypot(x - c.x, z - c.z) < c.r + pad) return false;
       if (Math.hypot(x - TREE.x, z - TREE.z) < 3.0) return false;
-      if (x > -7.2 && x < 7.2 && z < -25.4 && z > -43.5) return false;
+      for (const h of HALL_META) {
+        if (x > h.cx - h.halfW - 2.2 && x < h.cx + h.halfW + 2.2 && z > h.zN - 2.2 && z < h.zS + 2.6) return false;
+      }
       return true;
     };
-    // 들꽃
+    // 들꽃 — 작고 동그란 봉오리 꽃들. 밤이 되면(timeMode) 은은하게 스스로 빛난다
     const flowerPalette = [0xffb3c6, 0xfff0d0, 0xffd6a0, 0xd8c8ff, 0xffc4c4, 0xa8d8ff, 0xffe08a];
     const fStem = new THREE.CylinderGeometry(0.02, 0.025, 0.26, 4);
     const fHead = new THREE.SphereGeometry(0.085, 6, 5);
     const fCore = new THREE.SphereGeometry(0.035, 5, 4);
-    const fCount = 240;
+    const fCount = 420;
     const stemInst = new THREE.InstancedMesh(fStem, new THREE.MeshStandardMaterial({ color: 0x6aa872, roughness: 0.9 }), fCount);
-    const headInst = new THREE.InstancedMesh(fHead, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.7, emissive: 0xffffff, emissiveIntensity: 0.06 }), fCount);
-    const coreInst = new THREE.InstancedMesh(fCore, new THREE.MeshStandardMaterial({ color: 0xffe08a, roughness: 0.6 }), fCount);
+    const flowerCoreMat = new THREE.MeshStandardMaterial({ color: 0xffe08a, roughness: 0.6, emissive: 0xffd76a, emissiveIntensity: 0.2 });
+    flowerMats.push({ mat: flowerCoreMat, base: 0.2, night: 1.8 });
+    const fRec = [];
     let n = 0, guard = 0;
-    while (n < fCount && guard < 8000) {
+    while (n < fCount && guard < 16000) {
       guard++;
-      const x = -32 + rnd() * 64, z = -42 + rnd() * 69;
+      const x = -44 + rnd() * 88, z = -82 + rnd() * 110;
       if (!okSpot(x, z, 0.5)) continue;
       const s = 0.75 + rnd() * 0.9;
+      fRec.push({ x, z, s, col: flowerPalette[Math.floor(rnd() * flowerPalette.length)] });
       dummy.position.set(x, 0.13 * s + 0.02, z); dummy.rotation.set(0, 0, (rnd() - 0.5) * 0.3); dummy.scale.set(1, s, 1); dummy.updateMatrix();
       stemInst.setMatrixAt(n, dummy.matrix);
-      dummy.position.set(x, 0.29 * s, z); dummy.rotation.set(rnd(), rnd() * 3, rnd()); dummy.scale.set(s, s * 0.75, s); dummy.updateMatrix();
-      headInst.setMatrixAt(n, dummy.matrix);
-      fcol.setHex(flowerPalette[Math.floor(rnd() * flowerPalette.length)]); headInst.setColorAt(n, fcol);
-      dummy.position.set(x, 0.33 * s, z); dummy.scale.set(s, s, s); dummy.updateMatrix();
-      coreInst.setMatrixAt(n, dummy.matrix);
       n++;
     }
-    stemInst.count = n; headInst.count = n; coreInst.count = n;
-    stemInst.instanceMatrix.needsUpdate = true; headInst.instanceMatrix.needsUpdate = true; coreInst.instanceMatrix.needsUpdate = true;
-    if (headInst.instanceColor) headInst.instanceColor.needsUpdate = true;
-    scene.add(stemInst, headInst, coreInst);
+    stemInst.count = n; stemInst.instanceMatrix.needsUpdate = true;
+    stemInst.frustumCulled = false;
+    scene.add(stemInst);
+    const haloPos = new Float32Array(n * 3), haloCol = new Float32Array(n * 3);
+    const cTmpF = new THREE.Color();
+    for (let k = 0; k < flowerPalette.length; k++) {
+      const list = fRec.filter((r) => r.col === flowerPalette[k]);
+      if (!list.length) continue;
+      const hm = new THREE.MeshStandardMaterial({ color: flowerPalette[k], roughness: 0.7, emissive: flowerPalette[k], emissiveIntensity: 0.05 });
+      flowerMats.push({ mat: hm, night: 1.55 });
+      const heads = new THREE.InstancedMesh(fHead, hm, list.length);
+      const cores = new THREE.InstancedMesh(fCore, flowerCoreMat, list.length);
+      list.forEach((r, i) => {
+        dummy.position.set(r.x, 0.29 * r.s, r.z); dummy.rotation.set(rnd(), rnd() * 3, rnd()); dummy.scale.set(r.s, r.s * 0.75, r.s); dummy.updateMatrix();
+        heads.setMatrixAt(i, dummy.matrix);
+        dummy.position.set(r.x, 0.33 * r.s, r.z); dummy.rotation.set(0, 0, 0); dummy.scale.set(r.s, r.s, r.s); dummy.updateMatrix();
+        cores.setMatrixAt(i, dummy.matrix);
+      });
+      heads.instanceMatrix.needsUpdate = true; cores.instanceMatrix.needsUpdate = true;
+      heads.frustumCulled = false; cores.frustumCulled = false;
+      scene.add(heads, cores);
+    }
+    fRec.forEach((r, i) => {
+      haloPos[i * 3] = r.x; haloPos[i * 3 + 1] = 0.3 * r.s + 0.02; haloPos[i * 3 + 2] = r.z;
+      cTmpF.setHex(r.col).lerp(new THREE.Color(0xffffff), 0.12);
+      haloCol[i * 3] = cTmpF.r; haloCol[i * 3 + 1] = cTmpF.g; haloCol[i * 3 + 2] = cTmpF.b;
+    });
+    const haloGeo = new THREE.BufferGeometry();
+    haloGeo.setAttribute('position', new THREE.BufferAttribute(haloPos, 3));
+    haloGeo.setAttribute('color', new THREE.BufferAttribute(haloCol, 3));
+    flowerHaloMat = new THREE.PointsMaterial({ size: 0.95, map: glowTex, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true, fog: false });
+    const flowerHalo = new THREE.Points(haloGeo, flowerHaloMat); flowerHalo.frustumCulled = false; flowerHalo.renderOrder = 7; scene.add(flowerHalo);
 
     // 풀숲 포기
     const tuftGeo = new THREE.ConeGeometry(0.12, 0.34, 4);
-    const tuftInst = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), 420);
+    const tuftInst = new THREE.InstancedMesh(tuftGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 }), 640);
     let tn = 0; guard = 0;
-    while (tn < 420 && guard < 10000) {
+    while (tn < 640 && guard < 16000) {
       guard++;
-      const x = -32 + rnd() * 64, z = -42 + rnd() * 69;
+      const x = -44 + rnd() * 88, z = -82 + rnd() * 110;
       if (!okSpot(x, z, 0.2)) continue;
       const s = 0.7 + rnd() * 0.9;
       dummy.position.set(x, 0.17 * s, z); dummy.rotation.set((rnd() - 0.5) * 0.25, rnd() * 3, (rnd() - 0.5) * 0.25); dummy.scale.set(s, s, s); dummy.updateMatrix();
@@ -1483,6 +1631,8 @@ export function createWorld({ renderer }) {
     for (const g of indoorGlows) g.mat.opacity = Math.min(1, g.base * cur.indoor);
     for (const l of interiorLights) l.intensity = l.userData.base * cur.indoor;
     for (const l of lanternMats) l.mat.emissiveIntensity = l.base * cur.lantern;
+    for (const f of flowerMats) f.mat.emissiveIntensity = (f.base != null ? f.base : 0.05) + cur.flowerGlow * f.night;
+    if (flowerHaloMat) flowerHaloMat.opacity = cur.flowerGlow * 0.62;
     fruitMat.emissiveIntensity = cur.starFruit;
     for (const r of skyRainbowMats) r.mat.opacity = r.base * cur.rainbow * 0.65;
     if (skyDirty) { paintSky(); skyDirty = false; }
@@ -1497,7 +1647,7 @@ export function createWorld({ renderer }) {
 
   /* ══════════════ 이동 · 충돌 · 높이 ══════════════ */
   function canStand(x, z) {
-    if (x < -28 || x > 28 || z < -42.5 || z > 22.2) return false;
+    if (x < -36 || x > 36 || z < -80 || z > 22.2) return false;
     const e = (x * x) / (9.6 * 9.6) + (z * z) / (6.7 * 6.7);
     if (e < 1) return Math.abs(x) <= BRIDGE.corridor;
     for (const c of colliders) { const dx = x - c.x, dz = z - c.z; if (dx * dx + dz * dz < c.r * c.r) return false; }
@@ -1509,16 +1659,6 @@ export function createWorld({ renderer }) {
   }
   function onBridge(x, z) { return Math.abs(x) <= 1.62 && Math.abs(z) <= BRIDGE.half - 0.1; }
 
-  // 앉을 수 있는 자리 (벤치 · 라운지 의자 · 복도 스툴)
-  const seats = [
-    { id: 'bench-l', label: '기억의 나무 벤치', x: -5.7, z: -13.8, yaw: Math.atan2(0 - -5.7, -15.5 - -13.8), y: 0, lower: 0, standX: -4.45, standZ: -14.2 },
-    { id: 'bench-r', label: '기억의 나무 벤치', x: 5.7, z: -13.8, yaw: Math.atan2(0 - 5.7, -15.5 - -13.8), y: 0, lower: 0, standX: 4.45, standZ: -14.2 },
-    { id: 'chair-l', label: '추모관 휴게실 의자', x: -1.32, z: -37.6, yaw: Math.PI / 2, y: 0.045, lower: 0, standX: -2.3, standZ: -37.6 },
-    { id: 'chair-r', label: '추모관 휴게실 의자', x: 1.32, z: -37.6, yaw: -Math.PI / 2, y: 0.045, lower: 0, standX: 2.3, standZ: -37.6 },
-    { id: 'chair-b', label: '추모관 휴게실 의자', x: 0, z: -39.2, yaw: Math.PI, y: 0.045, lower: 0, standX: 0, standZ: -40.05 },
-    { id: 'stool-l', label: '추모관 스툴', x: -3.75, z: -28.95, yaw: Math.PI / 2, y: 0.045, lower: 0, standX: -2.85, standZ: -28.95 },
-    { id: 'stool-r', label: '추모관 스툴', x: 3.75, z: -28.95, yaw: -Math.PI / 2, y: 0.045, lower: 0, standX: 2.85, standZ: -28.95 }
-  ];
 
   /* ══════════════ 업데이트 ══════════════ */
   function update(dt, time) {
@@ -1534,6 +1674,14 @@ export function createWorld({ renderer }) {
       if (done) { copyPreset(cur, target); target = null; skyDirty = true; }
     }
     applyLook();
+    // 밤 들꽃의 은은한 반짝임
+    if (cur.flowerGlow > 0.01) {
+      if (flowerHaloMat) flowerHaloMat.opacity = cur.flowerGlow * (0.56 + 0.14 * Math.sin(time * 1.5));
+      for (let i = 0; i < flowerMats.length; i++) {
+        const f = flowerMats[i];
+        f.mat.emissiveIntensity = (f.base != null ? f.base : 0.05) + cur.flowerGlow * f.night * (0.86 + 0.14 * Math.sin(time * 1.7 + i * 1.3));
+      }
+    }
 
     // 연못 잔물결
     for (const r of ripples) {
@@ -1592,7 +1740,7 @@ export function createWorld({ renderer }) {
     setTime, getTimeMode: () => mode,
     canStand, heightAt, onBridge, update, applyLook,
     plots, plotsById, refreshBoards, addWishLantern, npc, npcAnchor, TREE,
-    niches, nicheById, pairedById, interactables: [...plots, ...niches], isInsideHall, HALL, seats,
+    niches, nicheById, pairedById, interactables: [...plots, ...niches], isInsideHall, hallAt, halls: HALL_META, HALL, seats,
     burst, setFxScale, addGlow, addPool, addCollider, colliders,
     onPath, BRIDGE, LAMP_POS, PATH_DISCS, PATH_SEGS
   };

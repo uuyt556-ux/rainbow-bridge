@@ -42,13 +42,18 @@ export function createGuardian(style) {
 
   const add = (parent, geo, m, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); parent.add(o); return o; };
 
-  /* ── 다리 ── */
+  /* ── 다리 (힙 → 무릎 → 발 2단 관절: 걷기 스윙 + 자연스러운 곱힌 앉기) ── */
   const makeLeg = (sx) => {
-    const g = new THREE.Group(); g.position.set(sx * 0.125, 0.5, 0); rig.add(g);
-    add(g, new THREE.CylinderGeometry(0.082, 0.092, 0.4, 14), M.pants, 0, -0.2, 0);
-    const shoe = add(g, new THREE.SphereGeometry(0.1, 14, 10), M.shoe, 0, -0.42, 0.045); shoe.scale.set(1.05, 0.72, 1.45);
-    add(g, new THREE.CylinderGeometry(0.1, 0.105, 0.035, 14), M.cardiganDark, 0, -0.465, 0.03).scale.set(1, 1, 1.3);
-    return g;
+    const hip = new THREE.Group(); hip.position.set(sx * 0.125, 0.5, 0); rig.add(hip);
+    // 허벅지 (힙 0 → 무릎 -0.25)
+    add(hip, new THREE.CylinderGeometry(0.09, 0.084, 0.25, 14), M.pants, 0, -0.125, 0);
+    // 무릎 관절
+    const knee = new THREE.Group(); knee.position.set(0, -0.25, 0); hip.add(knee);
+    // 종아리 (무릎 0 → 발목 -0.25)
+    add(knee, new THREE.CylinderGeometry(0.084, 0.082, 0.25, 14), M.pants, 0, -0.125, 0);
+    const shoe = add(knee, new THREE.SphereGeometry(0.1, 14, 10), M.shoe, 0, -0.17, 0.045); shoe.scale.set(1.05, 0.72, 1.45);
+    add(knee, new THREE.CylinderGeometry(0.1, 0.105, 0.035, 14), M.cardiganDark, 0, -0.215, 0.03).scale.set(1, 1, 1.3);
+    return { hip, knee };
   };
   const legL = makeLeg(-1), legR = makeLeg(1);
 
@@ -137,7 +142,8 @@ export function createGuardian(style) {
   let action = null;       // { name, t, dur, cb, fired }
   let walkPhase = 0, walkAmt = 0;
   let blinkT = 0;
-  let sitting = false, sitLower = 0, sitBlend = 0;
+  let sitting = false, sitBlend = 0;
+  let sitCfg = { mode: 'chair', seatH: 0.5, forward: 0.06 }; // 의자형(다리를 곱혀 내리기) / 좌식형(방석·평상)
 
   function setCarrying(prop) {
     while (holder.children.length) holder.remove(holder.children[0]);
@@ -149,7 +155,10 @@ export function createGuardian(style) {
   }
   function isBusy() { return !!action; }
   function getAction() { return action ? action.name : null; }
-  function setSit(v, lower = 0) { sitting = !!v; sitLower = lower || 0; }
+  function setSit(v, cfg = null) {
+    sitting = !!v;
+    if (cfg) sitCfg = Object.assign({ mode: 'chair', seatH: 0.5, forward: 0.06 }, cfg);
+  }
   function isSitting() { return sitting; }
 
   function update(dt, time, speed = 0) {
@@ -158,11 +167,15 @@ export function createGuardian(style) {
     if (moving) walkPhase += dt * (4.0 + speed * 1.45);
     const sw = Math.sin(walkPhase) * 0.72 * walkAmt;
 
-    let legLx = sw, legRx = -sw;
+    let legLx = sw, legRx = -sw, legLz = 0, legRz = 0;
+    // 걷는 중 뒤로 가는 다리는 무릎을 자연스럽게 굽힌다
+    let kneeLx = Math.max(0, -Math.sin(walkPhase - 0.4)) * 0.55 * walkAmt;
+    let kneeRx = Math.max(0, Math.sin(walkPhase - 0.4)) * 0.55 * walkAmt;
     let armLx = -sw * 0.85, armRx = sw * 0.85;
     let armLz = 0.13, armRz = -0.13;
     let bodyX = 0.045 * walkAmt, bodyZ = Math.sin(walkPhase) * 0.03 * walkAmt, bodyY = 0;
     let rigY = Math.abs(Math.sin(walkPhase)) * 0.048 * walkAmt + Math.sin(time * 1.9) * 0.008;
+    let rigZ = 0;
     let headX = Math.sin(time * 1.1) * 0.02, headY = Math.sin(time * 0.55) * 0.1 * (1 - walkAmt), headZ = 0;
 
     if (carrying && !action) {
@@ -216,25 +229,33 @@ export function createGuardian(style) {
       if (action.t >= action.dur) action = null;
     }
 
-    // 앉아있기 포즈 (스툴·의자·벤치 또는 추모칸 앞 바닥)
-    sitBlend += ((sitting && !action ? 1 : 0) - sitBlend) * Math.min(1, dt * 9);
-    if (sitBlend > 0.01) {
-      const b = sitBlend;
-      legLx = lerp(legLx, -1.46, b); legRx = lerp(legRx, -1.46, b);
-      armLx = lerp(armLx, -0.32, b); armRx = lerp(armRx, -0.32, b);
-      armLz = lerp(armLz, 0.22, b); armRz = lerp(armRz, -0.22, b);
-      bodyX = lerp(bodyX, -0.04, b); bodyZ = lerp(bodyZ, 0, b);
-      rigY = lerp(rigY, -sitLower + Math.sin(time * 1.6) * 0.006, b);
-      headX = lerp(headX, 0.04 + Math.sin(time * 0.9) * 0.015, b); headZ = Math.sin(time * 0.4) * 0.03 * b;
+    // 앉아있기 포즈 — 엉덩이(힙 관절)를 좌판 윗면에 정확히 얹고, 허벅지·무릎·종아리를 굽힌다
+    // chair: 허벅지를 앞으로 편 뒤 무릎을 굽혀 종아리를 아래로 / floor: 방석·평상에 좌식(가부좌 느낌)
+    sitBlend += ((sitting && !action ? 1 : 0) - sitBlend) * Math.min(1, dt * 7.5);
+    if (sitBlend > 0.001) {
+      const b = easeInOut(clamp01(sitBlend));
+      const isFloor = sitCfg.mode === 'floor';
+      const hipY = sitCfg.seatH + (isFloor ? 0.095 : 0.085); // 좌판 위에 허벅지 두께만큼 얹힌 힙 높이
+      const tRigY = hipY - 0.50 + Math.sin(time * 1.6) * 0.004;
+      legLx = lerp(legLx, isFloor ? -1.50 : -1.44, b); legRx = lerp(legRx, isFloor ? -1.50 : -1.44, b);
+      kneeLx = lerp(kneeLx, isFloor ? 2.90 : 1.38, b); kneeRx = lerp(kneeRx, isFloor ? 2.90 : 1.38, b);
+      legLz = lerp(legLz, isFloor ? -0.56 : -0.02, b); legRz = lerp(legRz, isFloor ? 0.56 : 0.02, b);
+      armLx = lerp(armLx, isFloor ? -0.52 : -0.36, b); armRx = lerp(armRx, isFloor ? -0.52 : -0.36, b);
+      armLz = lerp(armLz, 0.20, b); armRz = lerp(armRz, -0.20, b);
+      bodyX = lerp(bodyX, isFloor ? 0.03 : -0.045, b); bodyZ = lerp(bodyZ, 0, b);
+      rigY = lerp(rigY, tRigY, b);
+      rigZ = lerp(rigZ, isFloor ? 0 : (sitCfg.forward || 0), b); // 등받이와 몸통이 겹치지 않게 앞으로 살짝
+      headX = lerp(headX, 0.05 + Math.sin(time * 0.9) * 0.015, b); headY = lerp(headY, 0, b); headZ = Math.sin(time * 0.4) * 0.025 * b;
     }
 
     // 적용
-    legL.rotation.x = legLx; legR.rotation.x = legRx;
-    legL.rotation.z = sitBlend * 0.1; legR.rotation.z = -sitBlend * 0.1;
+    legL.hip.rotation.x = legLx; legR.hip.rotation.x = legRx;
+    legL.hip.rotation.z = legLz; legR.hip.rotation.z = legRz;
+    legL.knee.rotation.x = kneeLx; legR.knee.rotation.x = kneeRx;
     armL.rotation.x = armLx; armR.rotation.x = armRx;
     armL.rotation.z = armLz; armR.rotation.z = armRz;
     body.rotation.x = bodyX; body.rotation.z = bodyZ;
-    rig.position.y = rigY;
+    rig.position.y = rigY; rig.position.z = rigZ;
     head.rotation.x = headX; head.rotation.y = headY; head.rotation.z = headZ;
     // 눈 깜빡임
     blinkT += dt;

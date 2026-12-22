@@ -1,5 +1,5 @@
 /* ============================================================
-   별빛 무지개다리 — 3D 추모 정원 월드 (v1.1.0)
+   별빛 무지개다리 — 3D 추모 정원 월드 (v1.1.1)
    무지개다리 · 별빛 연못 · 기억의 나무 광장 · 내/샘플 추모 정원
    별빛 추모관 5개관 (1관 + 2관 온실 · 3관 한옥 · 4관 갤러리 · 5관 도서관)
    ============================================================ */
@@ -163,6 +163,8 @@ export function createWorld({ renderer }) {
   const lanternMats = [];  // { mat, base }  emissiveIntensity = base * cur.lantern
   const flowerMats = [];   // { mat, base, night }  잔디·화단 들꽃 — 밤에 은은하게 발광
   let flowerHaloMat = null;
+  const timeHooks = [];    // (mode) => void — 낮·노을·밤 모드가 바뀔 때 신규 추모관(2~5관) 창문 등에 전달
+  let lastHookMode = null;
   const skyRainbowMats = []; // { mat, base }
   const interiorLights = [];
   const colliders = [];    // { x, z, r }
@@ -648,9 +650,9 @@ export function createWorld({ renderer }) {
   function makeBoard(x, z, title) {
     const g = new THREE.Group(); g.position.set(x, 0, z);
     const wood = new THREE.MeshStandardMaterial({ color: 0xb98b62, roughness: 0.85 });
-    for (const sx of [-0.82, 0.82]) {
+    for (const sx of [-1.04, 1.04]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.085, 2.1, 8), wood);
-      post.position.set(sx, 1.05, 0); g.add(post);
+      post.position.set(sx, 1.05, -0.02); g.add(post); // 글씨판 바깥 양옆 — 앞면 글자를 가리지 않도록
     }
     const frame = new THREE.Mesh(new THREE.BoxGeometry(2.16, 1.4, 0.1), new THREE.MeshStandardMaterial({ color: 0xf1d8b8, roughness: 0.8 }));
     frame.position.set(0, 1.58, -0.02); g.add(frame);
@@ -692,13 +694,16 @@ export function createWorld({ renderer }) {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry;
     const wood = new THREE.MeshStandardMaterial({ color: 0xe8c9a8, roughness: 0.85 });
     const woodD = new THREE.MeshStandardMaterial({ color: 0xc99a6b, roughness: 0.85 });
-    for (const sx of [-1.05, 1.05]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 2.4, 8), wood);
-      post.position.set(sx, 1.2, 0); g.add(post);
+    // (v1.1.1) 게시판을 아바타 키(1.8m)보다 높이 올려(하단 2.18m) 가까이 서도 제목·항목이 가리지 않게 함
+    const B_Y = 3.12;
+    // 기둥을 글씨판 바깥 양옆(±1.32)으로 옮겨 앞면·뒷면 어느 쪽에서도 글자를 가리지 않게 한다 (기존 ±1.05는 안내판 앞으로 기둥이 튀어나와 양쪽 글자를 가렸다)
+    for (const sx of [-1.32, 1.32]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.09, 4.1, 8), wood);
+      post.position.set(sx, 2.05, 0); g.add(post);
     }
     const frame = new THREE.Mesh(new THREE.BoxGeometry(2.72, 1.88, 0.1), new THREE.MeshStandardMaterial({ color: 0xf6e3c8, roughness: 0.8 }));
-    frame.position.set(0, 1.66, -0.02); g.add(frame);
-    const cap = new THREE.Mesh(new THREE.BoxGeometry(2.94, 0.14, 0.3), woodD); cap.position.set(0, 2.66, 0); g.add(cap);
+    frame.position.set(0, B_Y, -0.02); g.add(frame);
+    const cap = new THREE.Mesh(new THREE.BoxGeometry(2.94, 0.14, 0.3), woodD); cap.position.set(0, B_Y + 1.0, 0); g.add(cap);
     const cv = document.createElement('canvas');
     drawGuideBoard(cv, {
       title: '별빛 무지개다리 안내',
@@ -708,10 +713,11 @@ export function createWorld({ renderer }) {
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.2 });
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(2.54, 1.69), mat); face.position.set(0, 1.68, 0.034); g.add(face);
-    const faceBack = new THREE.Mesh(new THREE.PlaneGeometry(2.54, 1.69), mat); faceBack.position.set(0, 1.68, -0.074); faceBack.rotation.y = Math.PI; g.add(faceBack);
+    // 앞면: 오른쪽에서 읽힘. 뒷면: Y 180° 회전한 별도 판 → 뒤에서 봐도 글씨가 좌우 반전되지 않는다.
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(2.54, 1.69), mat); face.position.set(0, B_Y + 0.02, 0.034); g.add(face);
+    const faceBack = new THREE.Mesh(new THREE.PlaneGeometry(2.54, 1.69), mat); faceBack.position.set(0, B_Y + 0.02, -0.074); faceBack.rotation.y = Math.PI; g.add(faceBack);
     const lampMat = regLantern(new THREE.MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffcc6a, emissiveIntensity: 0.6, roughness: 0.4 }), 1.2);
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), lampMat); lamp.position.set(0, 2.86, 0.06); g.add(lamp);
+    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), lampMat); lamp.position.set(0, B_Y + 1.2, 0.06); g.add(lamp);
     const sp = makeGlowSprite(glowTex, 0xffd88a, 1.3, 0); sp.position.copy(lamp.position); g.add(sp); regGlow(sp, 0.7);
     scene.add(g); addCollider(x, z, 1.35); return g;
   }
@@ -762,14 +768,15 @@ export function createWorld({ renderer }) {
   const niches = [];
   const nicheById = {};
   // 앉을 수 있는 자리 (벤치 · 라운지 의자 · 복도 스툴 · 신규 추모관 2~5관)
+  // seatH = 좌판 윗면 높이(월드 y), sitMode = 'chair' | 'floor', sitForward = 엉덩이를 등받이에서 띄우는 전방 오프셋
   const seats = [
-    { id: 'bench-l', label: '기억의 나무 벤치', x: -5.7, z: -13.8, yaw: Math.atan2(0 - -5.7, -15.5 - -13.8), y: 0, lower: 0, standX: -4.45, standZ: -14.2 },
-    { id: 'bench-r', label: '기억의 나무 벤치', x: 5.7, z: -13.8, yaw: Math.atan2(0 - 5.7, -15.5 - -13.8), y: 0, lower: 0, standX: 4.45, standZ: -14.2 },
-    { id: 'chair-l', label: '추모관 휴게실 의자', x: -1.32, z: -37.6, yaw: Math.PI / 2, y: 0.045, lower: 0, standX: -2.3, standZ: -37.6 },
-    { id: 'chair-r', label: '추모관 휴게실 의자', x: 1.32, z: -37.6, yaw: -Math.PI / 2, y: 0.045, lower: 0, standX: 2.3, standZ: -37.6 },
-    { id: 'chair-b', label: '추모관 휴게실 의자', x: 0, z: -39.2, yaw: Math.PI, y: 0.045, lower: 0, standX: 0, standZ: -40.05 },
-    { id: 'stool-l', label: '추모관 스툴', x: -3.75, z: -28.95, yaw: Math.PI / 2, y: 0.045, lower: 0, standX: -2.85, standZ: -28.95 },
-    { id: 'stool-r', label: '추모관 스툴', x: 3.75, z: -28.95, yaw: -Math.PI / 2, y: 0.045, lower: 0, standX: 2.85, standZ: -28.95 }
+    { id: 'bench-l', label: '기억의 나무 벤치', x: -5.7, z: -13.8, yaw: Math.atan2(0 - -5.7, -15.5 - -13.8), seatH: 0.51, sitMode: 'chair', sitForward: 0.06, standX: -4.45, standZ: -14.2 },
+    { id: 'bench-r', label: '기억의 나무 벤치', x: 5.7, z: -13.8, yaw: Math.atan2(0 - 5.7, -15.5 - -13.8), seatH: 0.51, sitMode: 'chair', sitForward: 0.06, standX: 4.45, standZ: -14.2 },
+    { id: 'chair-l', label: '추모관 휴게실 의자', x: -1.32, z: -37.6, yaw: Math.PI / 2, seatH: 0.495, sitMode: 'chair', sitForward: 0.06, standX: -2.3, standZ: -37.6 },
+    { id: 'chair-r', label: '추모관 휴게실 의자', x: 1.32, z: -37.6, yaw: -Math.PI / 2, seatH: 0.495, sitMode: 'chair', sitForward: 0.06, standX: 2.3, standZ: -37.6 },
+    { id: 'chair-b', label: '추모관 휴게실 의자', x: 0, z: -39.2, yaw: 0, seatH: 0.495, sitMode: 'chair', sitForward: 0.06, standX: 0, standZ: -40.05 },
+    { id: 'stool-l', label: '추모관 스툴', x: -3.75, z: -28.95, yaw: Math.PI / 2, seatH: 0.50, sitMode: 'chair', sitForward: 0.04, standX: -2.85, standZ: -28.95 },
+    { id: 'stool-r', label: '추모관 스툴', x: 3.75, z: -28.95, yaw: -Math.PI / 2, seatH: 0.50, sitMode: 'chair', sitForward: 0.04, standX: 2.85, standZ: -28.95 }
   ];
   const pairedById = new Map();   // id → [실외 플롯, 실내 추모칸, ...]
   const photoCanvasFor = () => document.createElement('canvas');
@@ -1145,7 +1152,7 @@ export function createWorld({ renderer }) {
     };
     makeChair(-1.32, -37.6, Math.PI / 2, 0xd9534f, 0x34495e);
     makeChair(1.32, -37.6, -Math.PI / 2, 0x4a7fd0, 0x2c3e6b);
-    makeChair(0, -39.2, Math.PI, 0xe9b872, 0x8a5a3a);
+    makeChair(0, -39.2, 0, 0xe9b872, 0x8a5a3a); // 테이블을 바라보도록 회전 (기존 π는 등지고 앉음)
     addCollider(0, -37.7, 0.95);
     const chRod = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.72, 6), M.gold); chRod.position.set(0, 3.56, -37.7); hallGroup.add(chRod);
     const chRing = new THREE.Mesh(new THREE.TorusGeometry(0.46, 0.035, 8, 28), M.gold); chRing.rotation.x = Math.PI / 2; chRing.position.set(0, 3.16, -37.7); hallGroup.add(chRing);
@@ -1216,22 +1223,22 @@ export function createWorld({ renderer }) {
     // 받침 선반 (액자 · 위패 · 유골함이 올라가는 단)
     const ledgeMat = new THREE.MeshStandardMaterial({ color: 0xd9b27c, roughness: 0.75, emissive: 0x9a7448, emissiveIntensity: 0.09 });
     const ledge = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.12, 0.26), ledgeMat); ledge.position.set(0.02, 0.06, 0.17); petG.add(ledge);
-    // 미니 추모 액자 (무지개 + 데이지)
-    const fr = new THREE.Group(); fr.position.set(-0.17, 0.125, 0.14); fr.rotation.x = -0.08; petG.add(fr);
+    // 미니 추모 액자 (무지개 + 데이지) — 받침 선반(윗면 0.12) 위에 온전히 올라가도록 세로 위치 보정
+    const fr = new THREE.Group(); fr.position.set(-0.17, 0.286, 0.14); fr.rotation.x = -0.08; petG.add(fr);
     fr.add(new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.32, 0.026), frameWoodMat));
     const photoCv = photoCanvasFor();
     const photoTex = new THREE.CanvasTexture(photoCv); photoTex.colorSpace = THREE.SRGBColorSpace; photoTex.anisotropy = 4;
     const photoMat = new THREE.MeshStandardMaterial({ map: photoTex, roughness: 0.85, emissive: 0xffffff, emissiveMap: photoTex, emissiveIntensity: 0.24 });
     const photo = new THREE.Mesh(new THREE.PlaneGeometry(0.225, 0.263), photoMat); photo.position.set(0, 0.008, 0.016); fr.add(photo);
-    // 원목 위패
+    // 원목 위패 — 받침 선반 위(밑면 0.12)에 올라가도록
     const plaqueCv = document.createElement('canvas');
     const plaqueTex = new THREE.CanvasTexture(plaqueCv); plaqueTex.colorSpace = THREE.SRGBColorSpace; plaqueTex.anisotropy = 4;
     const plaqueMat = new THREE.MeshStandardMaterial({ map: plaqueTex, transparent: true, alphaTest: 0.08, roughness: 0.85, emissive: 0xffffff, emissiveMap: plaqueTex, emissiveIntensity: 0.2 });
     const plq = new THREE.Group(); plq.position.set(0.08, 0.125, 0.19); plq.rotation.x = -0.14; petG.add(plq);
     const plqBack = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.235, 0.016), frameWoodMat); plqBack.position.set(0, 0.115, -0.008); plq.add(plqBack);
     const plqMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.187), plaqueMat); plqMesh.position.set(0, 0.115, 0.004); plq.add(plqMesh);
-    // 유골함 + 금색 명판
-    const urn = new THREE.Group(); urn.position.set(0.31, 0.125, 0.15); petG.add(urn);
+    // 유골함 + 금색 명판 — 받침 선반 위(밑면 0.12)에 올라가도록
+    const urn = new THREE.Group(); urn.position.set(0.31, 0.12, 0.15); petG.add(urn);
     const ub = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.125, 0.105), urnBodyMat); ub.position.y = 0.0625; urn.add(ub);
     const ul = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.026, 0.12), urnLidMat); ul.position.y = 0.14; urn.add(ul);
     const plateCv = document.createElement('canvas');
@@ -1293,7 +1300,8 @@ export function createWorld({ renderer }) {
   function makeGenericNiche(side, zc, shelfY, idx) {
     const g = buildNicheBase(side, zc, shelfY);
     const v = idx % 4;
-    const fr = new THREE.Group(); fr.position.set(-0.16, 0.03, 0.12); fr.rotation.x = -0.08; g.add(fr);
+    // 미니 카드 액자 — 아치 입구 안쪽(밑면 0.045)에 온전히 들어오도록 세로 위치 보정 (기존에는 카드 절반이 선반 아래로 잠겨 문구가 잘렸다)
+    const fr = new THREE.Group(); fr.position.set(-0.16, 0.2125, 0.12); fr.rotation.x = -0.08; g.add(fr);
     fr.add(new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.325, 0.026), frameWoodMat));
     const cardMat = new THREE.MeshStandardMaterial({ map: miniCardTex[v], roughness: 0.85, emissive: 0xffffff, emissiveMap: miniCardTex[v], emissiveIntensity: 0.22 });
     const card = new THREE.Mesh(new THREE.PlaneGeometry(0.225, 0.273), cardMat); card.position.set(0, 0, 0.015); fr.add(card);
@@ -1348,12 +1356,31 @@ export function createWorld({ renderer }) {
     }
   }
   for (const p of plots) { const pairs = pairedById.get(p.id) || []; pairs.unshift(p); pairedById.set(p.id, pairs); }
+  // ── v1.1.1 검증용 기하 감사 (1관 하우스형 추모칸): 카드·액자·위패·유골함의 개구부 안 여유 ──
+  // 개구부: x ±0.405, 밑변 y 0.045, 수직벽 상단 y 0.565(그 위 지붕 경사→꼭대기 0.875)
+  {
+    const H1 = { halfW: 0.405, bottom: 0.045, sideTop: 0.565 };
+    const rect = (xc, w, hh, cy) => {
+      const x0 = xc - w / 2, x1 = xc + w / 2, y0 = cy - hh / 2, y1 = cy + hh / 2;
+      return { bottom: +(y0 - H1.bottom).toFixed(4), side: +(H1.halfW - Math.max(Math.abs(x0), Math.abs(x1))).toFixed(4), topSide: +(H1.sideTop - y1).toFixed(4) };
+    };
+    hallGroup.userData.nicheAudit = {
+      hall: 'hall1', shape: 'house',
+      card: rect(-0.16, 0.225, 0.273, 0.2125),
+      linked: { photo: rect(-0.17, 0.27, 0.32, 0.286), plaque: rect(0.08, 0.175, 0.235, 0.24), urn: rect(0.24, 0.165, 0.153, 0.1965) }
+    };
+  }
   // ── 별빛 추모관 2~5관 (테마별 대형 추모관) ──
   buildNewHalls({
     scene, renderer, glowTex, regGlow, regIndoorGlow, regLantern, interiorLights, addCollider, addPool,
     niches, nicheById, pairedById, seats, miniCardTex, genericPlateTex, HALL_META,
+    onTime: (fn) => { timeHooks.push(fn); },
     aniso: Math.min(8, renderer.capabilities.getMaxAnisotropy())
   });
+  // 신규 추모관 기하 감사값을 한 곳에 모은다 (검증 스크립트용)
+  scene.userData = scene.userData || {};
+  scene.userData.nicheAudit = [hallGroup.userData.nicheAudit];
+  for (const c of scene.children) if (c.userData && c.userData.nicheAudit && c !== hallGroup) scene.userData.nicheAudit.push(c.userData.nicheAudit);
   for (const def of PLOT_DEFS) {
     if (!def.defaultOffer) continue;
     for (const d of (pairedById.get(def.id) || [])) { if (d.isNiche) d.addOffering(def.defaultOffer); }
@@ -1636,6 +1663,7 @@ export function createWorld({ renderer }) {
     fruitMat.emissiveIntensity = cur.starFruit;
     for (const r of skyRainbowMats) r.mat.opacity = r.base * cur.rainbow * 0.65;
     if (skyDirty) { paintSky(); skyDirty = false; }
+    if (mode !== lastHookMode) { lastHookMode = mode; for (const fn of timeHooks) { try { fn(mode); } catch (e) { /* ignore */ } } }
   }
   function setTime(newMode, instant = false) {
     mode = PRESETS[newMode] ? newMode : 'day';

@@ -68,7 +68,9 @@ let currentSheet = null;
 let currentTarget = null;
 let currentPrompt = { text: '', icon: '' };
 let autoWalk = null;
-let sitState = null;   // { x, z, y, yaw, lower, standX, standZ, label }
+let sitState = null;   // { x, z, yaw, seatH, sitMode, sitForward, standX, standZ, label }
+let sitTrans = null;   // 앉기/일어서기 전환 미끄러짐 보간 { out, t, dur, x0, z0, y0, yaw0, x1, z1, y1, yaw1 }
+let camOverride = null; // 검증·디버그용 카메라 고정 { pos:[x,y,z], look:[x,y,z] } — null이면 일반 카메라
 let paused = false;
 const keys = new Set();
 const joyVec = { x: 0, y: 0, active: false, id: null };
@@ -353,7 +355,7 @@ function renderZoneList() {
 function gotoZone(zone) {
   // 진행 중인 행동 정리
   autoWalk = null;
-  if (sitState) standUp(true);
+  if (sitState) standUp(true, true);
   if (guardian) guardian.setCarrying(null);
   const fade = $('#fade');
   fade.classList.add('is-on');
@@ -394,9 +396,10 @@ function findSitSpot() {
       const indoor = !!p.isNiche;
       const standX = f.x + Math.sin(yaw) * 0.9, standZ = f.z + Math.cos(yaw) * 0.9;
       const name = p.pet ? p.pet.name : null;
+      const floorY = indoor ? 0.045 : world.heightAt(f.x, f.z);
       best = {
         id: 'front-' + p.id, label: name ? name + ' 곁' : '추모칸 앞',
-        x: f.x, z: f.z, y: indoor ? 0.045 : world.heightAt(f.x, f.z), yaw, lower: 0.44,
+        x: f.x, z: f.z, yaw, seatH: floorY, sitMode: 'floor', sitForward: 0,
         standX: world.canStand(standX, standZ) ? standX : player.x,
         standZ: world.canStand(standX, standZ) ? standZ : player.z,
         msg: name ? `🪑 ${name} 곁에 앉아 조용히 추모해요` : '🪑 추모칸 앞에 앉아 마음을 담아요'
@@ -405,26 +408,35 @@ function findSitSpot() {
   }
   return best;
 }
+const easeSit = (t) => (t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2);
 function sitAt(c) {
+  const fx = player.x, fz = player.z, fyaw = player.yaw;
   sitState = { ...c, msg: c.msg || `🪑 ${c.label}에 앉아 잠시 쉬어가요` };
-  player.x = c.x; player.z = c.z; player.yaw = c.yaw;
   guardian.setCarrying(null);
-  guardian.group.position.set(c.x, c.y || 0, c.z);
-  guardian.group.rotation.y = c.yaw;
-  guardian.setSit(true, c.lower || 0);
+  // 좌판 높이·좌석 종류(의자형/좌식형)를 아바타에 전달
+  guardian.setSit(true, { mode: c.sitMode || 'chair', seatH: c.seatH != null ? c.seatH : 0.5, forward: c.sitForward != null ? c.sitForward : 0.06 });
+  // 자리로 이동·방향 전환을 짧게 미끄러지듯 보간 (서기↔앉기 부드러운 전환)
+  sitTrans = { out: false, t: 0, dur: 0.42, x0: fx, z0: fz, y0: 0, yaw0: fyaw, x1: c.x, z1: c.z, y1: 0, yaw1: c.yaw };
   syncSitBtn();
   chime('click'); vibrate(10);
   toast(sitState.msg, 2400);
 }
-function standUp(silent = false) {
+function standUp(silent = false, instant = false) {
   if (!sitState) return;
   const sx = world.canStand(sitState.standX, sitState.standZ) ? sitState.standX : player.x;
   const sz = world.canStand(sitState.standX, sitState.standZ) ? sitState.standZ : player.z;
+  const fx = sitTrans ? player.x : sitState.x, fz = sitTrans ? player.z : sitState.z, fyaw = player.yaw;
+  const y1 = world.heightAt(sx, sz);
   sitState = null;
-  guardian.setSit(false, 0);
+  guardian.setSit(false, null);
   player.x = sx; player.z = sz;
-  guardian.group.position.set(sx, world.heightAt(sx, sz), sz);
   syncSitBtn();
+  if (instant) {
+    sitTrans = null;
+    guardian.group.position.set(sx, y1, sz); guardian.group.rotation.y = player.yaw;
+  } else {
+    sitTrans = { out: true, t: 0, dur: 0.38, x0: fx, z0: fz, y0: 0, yaw0: fyaw, x1: sx, z1: sz, y1, yaw1: player.yaw };
+  }
   if (!silent) { chime('click'); }
 }
 function toggleSit() {
@@ -977,12 +989,36 @@ function updatePlayer(dt) {
     if (joyVec.active && Math.hypot(joyVec.x, joyVec.y) > 0.25) wantMove = true;
     if (keys.has('KeyW') || keys.has('KeyS') || keys.has('KeyA') || keys.has('KeyD') || keys.has('ArrowUp') || keys.has('ArrowDown') || keys.has('ArrowLeft') || keys.has('ArrowRight')) wantMove = true;
     if (!wantMove) {
-      guardian.group.position.set(sitState.x, sitState.y || 0, sitState.z);
-      guardian.group.rotation.y = sitState.yaw;
+      if (sitTrans && !sitTrans.out) {
+        sitTrans.t += dt;
+        const k = easeSit(Math.min(1, sitTrans.t / sitTrans.dur));
+        const gx = sitTrans.x0 + (sitTrans.x1 - sitTrans.x0) * k, gz = sitTrans.z0 + (sitTrans.z1 - sitTrans.z0) * k;
+        guardian.group.position.set(gx, 0, gz);
+        guardian.group.rotation.y = lerpAngle(sitTrans.yaw0, sitTrans.yaw1, k);
+        player.x = gx; player.z = gz;
+        if (sitTrans.t >= sitTrans.dur) { sitTrans = null; player.x = sitState.x; player.z = sitState.z; player.yaw = sitState.yaw; guardian.group.position.set(sitState.x, 0, sitState.z); guardian.group.rotation.y = sitState.yaw; }
+      } else {
+        guardian.group.position.set(sitState.x, 0, sitState.z);
+        guardian.group.rotation.y = sitState.yaw;
+      }
       guardian.update(dt, clockTime, 0);
       return;
     }
     standUp(true);
+  }
+  // 일어서는 중: 앉았던 자리에서 설 자리로 미끄러지듯 이동하며 포즈를 편다
+  if (sitTrans && sitTrans.out) {
+    sitTrans.t += dt;
+    const k = easeSit(Math.min(1, sitTrans.t / sitTrans.dur));
+    guardian.group.position.set(sitTrans.x0 + (sitTrans.x1 - sitTrans.x0) * k, (sitTrans.y0 || 0) + ((sitTrans.y1 || 0) - (sitTrans.y0 || 0)) * k, sitTrans.z0 + (sitTrans.z1 - sitTrans.z0) * k);
+    guardian.group.rotation.y = lerpAngle(sitTrans.yaw0, sitTrans.yaw1, k);
+    guardian.update(dt, clockTime, 0);
+    if (sitTrans.t >= sitTrans.dur) {
+      sitTrans = null;
+      guardian.group.position.set(player.x, world.heightAt(player.x, player.z), player.z);
+      guardian.group.rotation.y = player.yaw;
+    }
+    return;
   }
   if (autoWalk) { updateAutoWalk(dt); return; }
   let ix = 0, iy = 0, moving = false;
@@ -1190,7 +1226,7 @@ function initEntry() {
   nick.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); enterGarden(); } });
 }
 function enterGarden() {
-  if (sitState) standUp(true);
+  if (sitState) standUp(true, true);
   const nickEl = $('#nickInput');
   let nick = nickEl.value.trim().slice(0, 12);
   if (!nick) { nick = pick(NICK_PRESETS); nickEl.value = nick; }
@@ -1227,6 +1263,12 @@ function resize() {
 window.addEventListener('resize', resize);
 
 function updateCamera(dt) {
+  if (camOverride) {
+    camera.position.set(camOverride.pos[0], camOverride.pos[1], camOverride.pos[2]);
+    camera.lookAt(camOverride.look[0], camOverride.look[1], camOverride.look[2]);
+    camSmooth.set(camOverride.look[0], camOverride.look[1], camOverride.look[2]);
+    return;
+  }
   const y = world.heightAt(player.x, player.z);
   const tx = player.x, ty = y + (sitState ? 0.92 : 1.2), tz = player.z;
   const hall = started ? world.hallAt(player.x, player.z) : null;
@@ -1352,6 +1394,7 @@ window.__rb = {
     camYaw: +player.camYaw.toFixed(2), camPitch: +player.camPitch.toFixed(2), camDist: +player.camDist.toFixed(2),
     zone: zoneChipName, timeMode: state.timeMode, sheet: currentSheet, prompt: currentPrompt.text, promptVisible: !$('#prompt').hidden,
     sitting: !!sitState, sitLabel: sitState ? sitState.label : null, sitSpot: sitState ? [sitState.x, sitState.z] : null,
+    sitMode: sitState ? (sitState.sitMode || 'chair') : null, seatH: sitState ? sitState.seatH : null, sitTrans: !!sitTrans,
     target: currentTarget ? (currentTarget.type === 'tree' ? 'tree' : currentTarget.plot.id) : null,
     myPets: state.myPets.map((p) => ({ slot: p.slot, name: p.name, species: p.species, hasPhoto: photoData.has(petIdForSlot(p.slot)) })),
     wishes: state.wishes.length, notes: state.notes.length, npcLine: npcLine,
@@ -1363,6 +1406,7 @@ window.__rb = {
     photoCount: photoData.size
   }),
   teleport: (x, z, yaw, camYaw, camPitch, camDist) => { teleportTo(x, z, yaw, camYaw, camPitch, camDist, true); },
+  camPose: (px, py, pz, tx, ty, tz) => { camOverride = px == null ? null : { pos: [px, py, pz], look: [tx, ty, tz] }; },
   setCam: (yaw, pitch, dist) => { if (yaw != null) player.camYaw = yaw; if (pitch != null) player.camPitch = pitch; if (dist != null) player.camDist = dist; snapCamera(); },
   setTime: (mode, instant = true) => { if (instant) { state.timeMode = mode; world.setTime(mode, true); } else world.setTime(mode, false); },
   setYaw: (yaw) => { player.yaw = yaw; if (guardian) guardian.group.rotation.y = yaw; },

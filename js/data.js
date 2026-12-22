@@ -1,11 +1,11 @@
 /* ============================================================
-   별빛 무지개다리 — 정적 데이터 (v1.1.0)
+   별빛 무지개다리 — 정적 데이터 (v1.1.1)
    ============================================================ */
 
 export const APP_NAME = '별빛 무지개다리';
 export const APP_SUB = '반려동물 3D 온라인 추모관';
 export const APP_MAKER = '원철프로그램연구소';
-export const APP_VERSION = '1.1.0';
+export const APP_VERSION = '1.1.1';
 
 export const SPECIES = {
   dog: { label: '강아지', emoji: '🐶' },

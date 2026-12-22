@@ -1,5 +1,5 @@
 /* ============================================================
-   별빛 무지개다리 — 캔버스 아트 (v1.0.0)
+   별빛 무지개다리 — 캔버스 아트 (v1.1.1)
    추모 액자(무지개 + 데이지) · 원목 위패/명패 · 안내판 · 게시판
    외부 이미지 없이 절차적으로 그려 오프라인에서도 바로 보인다.
    ============================================================ */
@@ -594,38 +594,58 @@ export function drawGuideBoard(canvas, { title = '별빛 무지개다리 안내'
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, '#fff8ec'); g.addColorStop(1, '#ffeede');
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = '#e2b48c'; ctx.lineWidth = 14; ctx.strokeRect(10, 10, W - 20, H - 20);
-  ctx.strokeStyle = 'rgba(200,150,110,0.4)'; ctx.lineWidth = 3; ctx.strokeRect(26, 26, W - 52, H - 52);
+  // 여유 있는 이중 테두리
+  ctx.strokeStyle = '#e2b48c'; ctx.lineWidth = 12; ctx.strokeRect(12, 12, W - 24, H - 24);
+  ctx.strokeStyle = 'rgba(200,150,110,0.38)'; ctx.lineWidth = 3; ctx.strokeRect(28, 28, W - 56, H - 56);
+  // 상단 무지개 아치
   const cols = ['#ff9a9e', '#ffb98a', '#ffe08a', '#b8e6a8', '#a8d8ff', '#b9b4f0', '#e0b0ef'];
-  cols.forEach((c, i) => { ctx.strokeStyle = c; ctx.lineWidth = 7; ctx.beginPath(); ctx.arc(W / 2, 92, 62 - i * 7, Math.PI, Math.PI * 2); ctx.stroke(); });
+  cols.forEach((c, i) => { ctx.strokeStyle = c; ctx.lineWidth = 7; ctx.lineCap = 'round'; ctx.beginPath(); ctx.arc(W / 2, 86, 62 - i * 7.5, Math.PI, Math.PI * 2); ctx.stroke(); });
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#6b4a3c'; ctx.font = `900 54px ${FONT}`;
-  ctx.fillText(title, W / 2, 128);
-  ctx.strokeStyle = '#edcfb4'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(70, 164); ctx.lineTo(W - 70, 164); ctx.stroke();
+  // 제목 — 좌우 64px 이상 여백 확보
+  let tfs = 52; ctx.font = `900 ${tfs}px ${FONT}`;
+  while (tfs > 38 && ctx.measureText(title).width > W - 200) { tfs -= 2; ctx.font = `900 ${tfs}px ${FONT}`; }
+  ctx.fillStyle = '#6b4a3c'; ctx.fillText(title, W / 2, 134);
+  ctx.strokeStyle = '#edcfb4'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(72, 166); ctx.lineTo(W - 72, 166); ctx.stroke();
   const drawList = (list, x0, colW, heading) => {
-    ctx.textAlign = 'left'; ctx.fillStyle = '#b0795a'; ctx.font = `800 30px ${FONT}`;
-    ctx.fillText(heading, x0, 204);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#b0795a'; ctx.font = `800 27px ${FONT}`;
+    ctx.fillText(heading, x0 + 2, 204);
     list.forEach((it, i) => {
-      const y = 258 + i * 66;
+      const ny = 248 + i * 80, dy = ny + 30;
+      // 항목 구분 점
       ctx.fillStyle = it.color || '#f0a896';
-      ctx.beginPath(); ctx.arc(x0 + 12, y, 10, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#5a4038'; ctx.font = `800 27px ${FONT}`;
-      ctx.fillText(it.name, x0 + 34, y - 1);
-      const nw = ctx.measureText(it.name).width;
-      ctx.fillStyle = '#9a7c6a'; ctx.font = `500 21px ${FONT}`;
-      ctx.fillText(' ' + (it.desc || ''), x0 + 40 + nw, y + 1);
+      ctx.beginPath(); ctx.arc(x0 + 12, ny - 2, 10, 0, Math.PI * 2); ctx.fill();
+      // 이름 (한 줄) — 배지 영역을 피해 필요하면 살짝 축소
+      const badgeW = it.badge ? 70 : 0;
+      const maxNameW = colW - 36 - badgeW - 14;
+      let nfs = 27; ctx.font = `800 ${nfs}px ${FONT}`;
+      while (nfs > 21 && ctx.measureText(it.name).width > maxNameW) { nfs -= 1; ctx.font = `800 ${nfs}px ${FONT}`; }
+      ctx.fillStyle = '#5a4038'; ctx.fillText(it.name, x0 + 36, ny);
+      // 설명 (아래 줄) — 넉넉한 줄 간격, 필요하면 축소
+      let dfs = 20; ctx.font = `500 ${dfs}px ${FONT}`;
+      while (dfs > 15 && ctx.measureText(it.desc || '').width > colW - 36) { dfs -= 1; ctx.font = `500 ${dfs}px ${FONT}`; }
+      ctx.fillStyle = '#9a7c6a'; ctx.fillText(it.desc || '', x0 + 36, dy);
+      // 관 번호 배지
       if (it.badge) {
         ctx.fillStyle = it.color || '#f0a896';
-        roundRect(ctx, x0 + colW - 86, y - 18, 66, 34, 10); ctx.fill();
-        ctx.fillStyle = '#fff'; ctx.font = `800 21px ${FONT}`; ctx.textAlign = 'center';
-        ctx.fillText(it.badge, x0 + colW - 53, y); ctx.textAlign = 'left';
+        roundRect(ctx, x0 + colW - badgeW + 2, ny - 19, badgeW - 6, 34, 11); ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = `800 20px ${FONT}`; ctx.textAlign = 'center';
+        ctx.fillText(it.badge, x0 + colW - badgeW + 2 + (badgeW - 6) / 2, ny - 1); ctx.textAlign = 'left';
+      }
+      // 은은한 항목 구분선 (마지막 항목 제외)
+      if (i < list.length - 1) {
+        ctx.strokeStyle = 'rgba(226,180,140,0.28)'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x0 + 2, ny + 56); ctx.lineTo(x0 + colW, ny + 56); ctx.stroke();
       }
     });
   };
-  drawList(outdoor, 70, 392, '정원 산책');
-  drawList(halls, 540, 414, '별빛 추모관 5개관');
-  ctx.textAlign = 'center'; ctx.fillStyle = '#a58a7c'; ctx.font = `600 22px ${FONT}`;
-  ctx.fillText('🧭 구역 이동 버튼으로 어디든 바로 갈 수 있어요', W / 2, H - 44);
+  drawList(outdoor, 64, 440, '정원 산책');
+  drawList(halls, 520, 440, '별빛 추모관 5개관');
+  // 열 구분 세로선
+  ctx.strokeStyle = 'rgba(226,180,140,0.36)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(512, 186); ctx.lineTo(512, 612); ctx.stroke();
+  ctx.textAlign = 'center'; ctx.fillStyle = '#a58a7c'; ctx.font = `600 20px ${FONT}`;
+  ctx.fillText('구역 이동 버튼으로 어디든 바로 갈 수 있어요', W / 2, 640);
   ctx.restore();
   return canvas;
 }

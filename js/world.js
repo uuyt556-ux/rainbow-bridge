@@ -1,5 +1,5 @@
 /* ============================================================
-   별빛 무지개다리 — 3D 추모 정원 월드 (v1.1.2)
+   별빛 무지개다리 — 3D 추모 정원 월드 (v1.1.3)
    무지개다리 · 별빛 연못 · 기억의 나무 광장 · 내/샘플 추모 정원
    별빛 추모관 5개관 (1관 + 2관 온실 · 3관 한옥 · 4관 갤러리 · 5관 도서관)
    ============================================================ */
@@ -172,6 +172,7 @@ export function createWorld({ renderer }) {
   const interiorLights = [];
   const colliders = [];    // { x, z, r }
   const anim = [];         // update callbacks (dt, time)
+  const genericCards = []; // v1.1.3 탭 확대용 일반(미니 카드) 추모칸 카드 — 1관 개별 메시 + 2~5관 InstancedMesh
 
   const regGlow = (sp, base) => { glows.push({ mat: sp.material, base }); return sp; };
   const regIndoorGlow = (sp, base) => { const rec = { mat: sp.material, base }; indoorGlows.push(rec); return rec; };
@@ -891,8 +892,8 @@ export function createWorld({ renderer }) {
     const handle = {
       id: def.id, kind: def.kind, slot: def.slot, x: def.x, z: def.z, yaw, dir: [dx, dz],
       frontSpot, standYaw, pedestalTop, anchor, group, pet: null,
-      photoCv, photoTex, plaqueCv, plaqueTex, signCv, signTex,
-      offerings: [], ringMat, active: false, frame, sign, signBack, photo, photoMat, starSp, pedPool,
+      photoCv, photoTex, plaqueCv, plaqueTex, signCv, signTex, photo,
+      offerings: [], ringMat, active: false, frame, sign, signBack, photoMat, starSp, pedPool,
       burstPos: new THREE.Vector3(def.x + dx * 1.35, 1.0, def.z + dz * 1.35),
       _photoImg: null, _decorFrame: null, _decorExtraImg: null,
       setActive(v) { this.active = v; },
@@ -969,13 +970,16 @@ export function createWorld({ renderer }) {
           if (!id) continue;
           let item; try { item = createDecorItem(cat, id, { pet: this.pet, photoImg: cat === 'frame' ? frameImg : null, low: true, frameStyle: id }); } catch (e) { continue; }
           const sl = slots[cat]; item.position.set(sl.x, sl.y, sl.z); item.rotation.y = sl.ry; item.scale.setScalar(sl.sc); decorG.add(item);
-          if (cat === 'frame') this._decorFrame = item;
+          if (cat === 'frame') { this._decorFrame = item; item.userData.rbPick = { type: 'memory', plot: this }; }
         }
         this._decorCount = decorG.children.length;
       },
       clearDecor() { this.setDecor(null); },
       refreshDecorPhoto(mainImg, extraImg) { if (this._decorFrame && this._decorFrame.userData.setPhoto) { this._decorExtraImg = extraImg || null; this._decorFrame.userData.setPhoto(extraImg || mainImg || this._photoImg || null); } }
     };
+    photo.userData.rbPick = { type: 'main', plot: handle };
+    sign.userData.rbPick = { type: 'sign', plot: handle };
+    signBack.userData.rbPick = { type: 'sign', plot: handle };
     plots.push(handle); plotsById[def.id] = handle;
     return handle;
   }
@@ -1278,7 +1282,7 @@ export function createWorld({ renderer }) {
       try { item = createDecorItem(cat, id, { pet: owner.pet, photoImg: cat === 'frame' ? frameImg : null, low: true, frameStyle: id }); } catch (e) { continue; }
       item.position.set(sl.x, sl.y, sl.z); item.rotation.y = sl.ry; item.scale.setScalar(sl.sc || 1);
       decorG.add(item);
-      if (cat === 'frame') owner._decorFrame = item;
+      if (cat === 'frame') { owner._decorFrame = item; item.userData.rbPick = { type: 'memory', plot: owner }; }
     }
     owner._decorCount = decorG.children.length;
   }
@@ -1314,12 +1318,12 @@ export function createWorld({ renderer }) {
     const decorG = makeNicheDecorGroup(g);
 
     const handle = {
-      isNiche: true, id: link.id, kind: link.kind, slot: link.slot, side, zc, shelfY, group: g, pet: null,
+      isNiche: true, hallId: 'hall1', id: link.id, kind: link.kind, slot: link.slot, side, zc, shelfY, group: g, pet: null,
       frontSpot: { x: side * 3.5, z: zc }, standYaw: side === -1 ? -Math.PI / 2 : Math.PI / 2,
       pedestalTop: new THREE.Vector3(side * 4.62, shelfY + 0.5, zc),
       burstPos: new THREE.Vector3(side * 4.58, shelfY + 0.45, zc),
       anchor: new THREE.Vector3(side * 4.6, shelfY + 1.05, zc),
-      offerings: [], petG, sign, signCv, signTex, photoCv, photoTex, tagCv, tagTex, halo, haloRec, layout: L, _photoImg: null, _decorFrame: null, _decorExtraImg: null,
+      photo, offerings: [], petG, sign, signCv, signTex, photoCv, photoTex, tagCv, tagTex, halo, haloRec, layout: L, _photoImg: null, _decorFrame: null, _decorExtraImg: null,
       setActive() {},
       showEmpty() {
         this.pet = null; petG.visible = false; sign.visible = true;
@@ -1373,6 +1377,8 @@ export function createWorld({ renderer }) {
       },
       removeAllOfferings() { this.offerings.forEach((o) => g.remove(o)); this.offerings = []; }
     };
+    photo.userData.rbPick = { type: 'main', plot: handle };
+    sign.userData.rbPick = { type: 'sign', plot: handle };
     if (link.pet) handle.applyPet(link.pet); else handle.showEmpty();
     return handle;
   }
@@ -1384,6 +1390,8 @@ export function createWorld({ renderer }) {
     fr.add(new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.325, 0.026), frameWoodMat));
     const cardMat = new THREE.MeshStandardMaterial({ map: miniCardTex[v], roughness: 0.85, emissive: 0xffffff, emissiveMap: miniCardTex[v], emissiveIntensity: 0.22 });
     const card = new THREE.Mesh(new THREE.PlaneGeometry(0.225, 0.273), cardMat); card.position.set(0, 0, 0.015); fr.add(card);
+    card.userData.rbPick = { type: 'card', variant: v, hallId: 'hall1' };
+    genericCards.push(card);
     const urn = new THREE.Group(); urn.position.set(0.24, 0.03, 0.13); g.add(urn);
     const ub = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.125, 0.105), urnBodyMat); ub.position.y = 0.0625; urn.add(ub);
     const ul = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.026, 0.12), urnLidMat); ul.position.y = 0.14; urn.add(ul);
@@ -1459,7 +1467,7 @@ export function createWorld({ renderer }) {
   // ── 별빛 추모관 2~5관 (테마별 대형 추모관) ──
   buildNewHalls({
     scene, renderer, glowTex, regGlow, regIndoorGlow, regLantern, interiorLights, addCollider, addPool,
-    niches, nicheById, pairedById, seats, miniCardTex, genericPlateTex, HALL_META,
+    niches, nicheById, pairedById, seats, miniCardTex, genericPlateTex, HALL_META, genericCards,
     onTime: (fn) => { timeHooks.push(fn); },
     aniso: Math.min(8, renderer.capabilities.getMaxAnisotropy())
   });
@@ -1849,6 +1857,88 @@ export function createWorld({ renderer }) {
     for (const fn of anim) fn(dt, time);
   }
 
+  /* ══════════════ v1.1.3 화면 탭 판정 — 사진 · 미니 카드 · 빈 추모칸(등록 안내) ══════════════ */
+  const _pickRay = new THREE.Raycaster();
+  const _pickNdc = new THREE.Vector2();
+  function visibleInTree(obj) { let o = obj; while (o) { if (o.visible === false) return false; o = o.parent; } return true; }
+  /* 현재 위치(관 또는 야외) 기준으로 탭 가능한 대상만 모은다 — 벽 너머 다른 관·다른 구역은 제외 */
+  function collectPickTargets(hallId) {
+    const out = [];
+    if (hallId) {
+      for (const n of niches) {
+        const hid = n.hallId || 'hall1';
+        if (hid !== hallId) continue;
+        if (n.pet) {
+          if (n.photo && visibleInTree(n.photo)) out.push(n.photo);
+          if (n._decorFrame && visibleInTree(n._decorFrame)) out.push(n._decorFrame);
+        } else if (n.sign && visibleInTree(n.sign)) out.push(n.sign);
+      }
+      for (const gm of genericCards) {
+        const gh = gm.userData.rbHallId || (gm.userData.rbGenericCard && gm.userData.rbGenericCard.hallId) || (gm.userData.rbPick && gm.userData.rbPick.hallId) || 'hall1';
+        if (gh === hallId) out.push(gm);
+      }
+    } else {
+      for (const p of plots) {
+        if (p.pet) {
+          if (p.photo && visibleInTree(p.photo)) out.push(p.photo);
+          if (p._decorFrame && visibleInTree(p._decorFrame)) out.push(p._decorFrame);
+        } else {
+          if (p.sign && visibleInTree(p.sign)) out.push(p.sign);
+          if (p.signBack && visibleInTree(p.signBack)) out.push(p.signBack);
+        }
+      }
+    }
+    return out;
+  }
+  /* NDC 좌표로 탭 판정 → { type:'main'|'memory'|'sign', plot } 또는 { type:'card', variant, hallId } */
+  function pickAt(ndcX, ndcY, hallId) {
+    const targets = collectPickTargets(hallId || null);
+    if (!targets.length) return null;
+    _pickNdc.set(ndcX, ndcY);
+    _pickRay.setFromCamera(_pickNdc, camera);
+    const hits = _pickRay.intersectObjects(targets, true);
+    for (const hit of hits) {
+      const inst = hit.object && hit.object.isInstancedMesh ? hit.object : null;
+      if (inst && hit.instanceId != null && inst.userData.rbGenericCard) {
+        const g = inst.userData.rbGenericCard;
+        return { type: 'card', variant: g.variant, hallId: g.hallId, instanceId: hit.instanceId };
+      }
+      let o = hit.object, info = null;
+      while (o && !info) { info = (o.userData && o.userData.rbPick) || null; o = o.parent; }
+      if (!info) continue;
+      if (info.type === 'card') return { type: 'card', variant: info.variant, hallId: info.hallId || hallId || 'hall1' };
+      if (info.type === 'main') return { type: 'main', plot: info.plot, hallId: hallId || null };
+      if (info.type === 'memory') return { type: 'memory', plot: info.plot, hallId: hallId || null };
+      if (info.type === 'sign') return { type: 'sign', plot: info.plot };
+    }
+    return null;
+  }
+  /* 검증용: 현재 관(또는 야외)의 탭 가능한 대상들의 화면 NDC 좌표 */
+  function pickDebugPoints(hallId) {
+    camera.updateMatrixWorld();
+    const targets = collectPickTargets(hallId || null);
+    const out = [];
+    const v = new THREE.Vector3();
+    const box = new THREE.Box3();
+    for (const obj of targets) {
+      let info = null, o = obj;
+      while (o && !info) { info = (o.userData && o.userData.rbPick) || null; o = o.parent; }
+      if (info) {
+        box.setFromObject(obj);
+        if (box.isEmpty()) continue;
+        box.getCenter(v); v.project(camera);
+        out.push({ type: info.type, id: info.plot ? info.plot.id : null, kind: info.plot ? info.plot.kind : null, hallId: hallId || 'outdoor', variant: info.variant != null ? info.variant : null, nx: +v.x.toFixed(3), ny: +v.y.toFixed(3), z: +v.z.toFixed(3) });
+      } else if (obj.isInstancedMesh && obj.userData.rbGenericCard) {
+        const g = obj.userData.rbGenericCard;
+        for (let i = 0; i < g.positions.length; i++) {
+          v.set(g.positions[i][0], g.positions[i][1], g.positions[i][2]).project(camera);
+          out.push({ type: 'card', id: null, kind: 'generic', hallId: g.hallId, variant: g.variant, instance: i, nx: +v.x.toFixed(3), ny: +v.y.toFixed(3), z: +v.z.toFixed(3) });
+        }
+      }
+    }
+    return out;
+  }
+
   return {
     scene, camera, renderer, glowTex,
     setTime, getTimeMode: () => mode,
@@ -1856,6 +1946,7 @@ export function createWorld({ renderer }) {
     plots, plotsById, refreshBoards, addWishLantern, npc, npcAnchor, TREE,
     niches, nicheById, pairedById, interactables: [...plots, ...niches], isInsideHall, hallAt, halls: HALL_META, HALL, seats,
     burst, setFxScale, addGlow, addPool, addCollider, colliders,
-    onPath, BRIDGE, LAMP_POS, PATH_DISCS, PATH_SEGS
+    onPath, BRIDGE, LAMP_POS, PATH_DISCS, PATH_SEGS,
+    pickAt, pickDebugPoints, genericCards
   };
 }

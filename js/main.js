@@ -1,6 +1,7 @@
 /* ============================================================
-   별빛 무지개다리 — 메인 컨트롤러 (v1.1.2)
+   별빛 무지개다리 — 메인 컨트롤러 (v1.1.3)
    입장 · 3D 정원 조작 · 추모칸 등록 · 공양 · 소원등 · 위로 한마디
+   v1.1.3: 사진 확대 보기(라이트박스) · 첫 제스처 배경음악 자동 페이드인
    ============================================================ */
 import * as THREE from '../vendor/three.module.min.js';
 import {
@@ -14,7 +15,7 @@ import {
 import { createWorld } from './world.js';
 import { createGuardian } from './avatar.js';
 import { createProp } from './props.js';
-import { hexCss } from './art.js';
+import { hexCss, drawNichePhoto, drawMiniCard, MINI_CARDS } from './art.js';
 import { createAmbientMusic } from './music.js';
 
 const $ = (s) => document.querySelector(s);
@@ -231,19 +232,38 @@ function teleportTo(x, z, yaw, camYaw, camPitch, camDist, snap = true, opts = {}
 
 /* ══════════════ 사운드 ══════════════ */
 let audioCtx = null;
-/* 은은한 배경음악 — 첫 사용자 터치/클릭에서 페이드인, 🔊 토글과 연동 */
+/* 은은한 배경음악 (v1.1.3) — 기본 ON. 로드 직후 자동 재생을 시도하고,
+   브라우저 자동재생 정책으로 막혀 있으면 화면 어디든 첫 제스처에서 즉시 깨어나
+   2초 동안 은은하게 페이드인한다. 사용자가 🔊 버튼으로 끈 경우에만 저장·유지한다. */
 const music = createAmbientMusic();
 music.setEnabled(state.sound);
-let musicUnlocked = false;
-function unlockMusic() {
-  if (musicUnlocked) return;
-  musicUnlocked = true;
-  music.unlock();
+function syncSoundUi() {
+  const sb = $('#soundBtn'); if (!sb) return;
+  const on = !!state.sound;
+  const st = music.getState();
+  const playing = on && st.state === 'running';
+  sb.textContent = on ? '🔊' : '🔇';
+  sb.setAttribute('aria-pressed', on ? 'true' : 'false');
+  sb.setAttribute('aria-label', on ? (playing ? '배경음악 끄기 (재생 중)' : '배경음악 켜짐 · 화면을 터치하면 은은하게 재생돼요') : '배경음악 켜기');
+  sb.title = on ? (playing ? '배경음악 끄기' : '배경음악 켜짐') : '배경음악 켜기';
+  sb.classList.toggle('is-on', on);
+  sb.classList.toggle('is-playing', playing);
+  sb.dataset.playing = playing ? '1' : '0';
 }
-window.addEventListener('pointerdown', unlockMusic, { passive: true });
-window.addEventListener('touchstart', unlockMusic, { passive: true });
-window.addEventListener('keydown', unlockMusic);
-document.addEventListener('visibilitychange', () => music.onVisibility(!document.hidden));
+function unlockMusic(fadeSec = 2.0) {
+  if (!state.sound) { syncSoundUi(); return; }
+  music.kick(fadeSec);
+  syncSoundUi();
+}
+/* 첫 사용자 제스처(어느 것이든 한 번)에서 잠긴 오디오를 즉시 깨운다 */
+const MUSIC_GESTURES = ['pointerdown', 'touchstart', 'click', 'keydown'];
+function onFirstMusicGesture() {
+  MUSIC_GESTURES.forEach((ev) => window.removeEventListener(ev, onFirstMusicGesture));
+  unlockMusic(2.0);
+}
+MUSIC_GESTURES.forEach((ev) => window.addEventListener(ev, onFirstMusicGesture, { passive: true }));
+document.addEventListener('visibilitychange', () => { music.onVisibility(!document.hidden); syncSoundUi(); });
+setInterval(syncSoundUi, 900);
 function chime(kind = 'click') {
   if (!state.sound) return;
   try {
@@ -398,6 +418,302 @@ document.addEventListener('click', (e) => {
   const closer = e.target.closest('[data-close]');
   if (closer) { closeSheet(closer.getAttribute('data-close')); }
 });
+
+/* ══════════════ 사진 확대 보기 (라이트박스 · v1.1.3) ══════════════ */
+const LB_PLACE_NAMES = { hall1: '1관 별빛 추모관', hall2: '2관 온실 보타닉관', hall3: '3관 한옥 달빛관', hall4: '4관 구름 갤러리관', hall5: '5관 별빛 도서관관', outdoor: '야외 정원' };
+const defaultArtCache = new Map();
+const miniCardCache = new Map();
+function defaultNicheArtUrl(pet) {
+  if (!pet) return '';
+  const key = [pet.name, pet.species, pet.symbol, pet.fur, pet.furDark, pet.accent, pet.phrase].join('|');
+  if (defaultArtCache.has(key)) return defaultArtCache.get(key);
+  const cv = document.createElement('canvas');
+  let url = '';
+  try { drawNichePhoto(cv, pet, null); url = cv.toDataURL('image/jpeg', 0.92); } catch (e) { url = ''; }
+  if (url) defaultArtCache.set(key, url);
+  return url;
+}
+function miniCardUrl(variant) {
+  const n = MINI_CARDS.length;
+  const v = (((variant | 0) % n) + n) % n;
+  if (miniCardCache.has(v)) return miniCardCache.get(v);
+  const cv = document.createElement('canvas');
+  let url = '';
+  try { drawMiniCard(cv, v); url = cv.toDataURL('image/jpeg', 0.92); } catch (e) { url = ''; }
+  if (url) miniCardCache.set(v, url);
+  return url;
+}
+function petCaptionLine(pet, placeLabel) {
+  const bits = [];
+  if (pet && pet.phrase) bits.push(pet.phrase);
+  if (pet && pet.crossed) bits.push('🌈 ' + fmtKo(pet.crossed));
+  if (placeLabel) bits.push(placeLabel);
+  return bits.join(' · ');
+}
+/* 추모칸 핸들(실외 플롯 · 1~5관 추모칸)에서 사진 아이템 구성 — 메인 사진 + (있으면) 추억 사진 */
+function buildPhotoItemsForPlot(plot) {
+  const pet = plot && plot.pet;
+  if (!pet) return [];
+  const mine = plot.kind === 'mine';
+  const slotNum = mine ? Number(plot.slot) : null;
+  const placeLabel = plot.isNiche ? (LB_PLACE_NAMES[plot.hallId || 'hall1'] || '실내 추모관') : '야외 정원';
+  const realMain = photoData.get(plot.id) || (plot._photoImg && plot._photoImg.src) || null;
+  const mainSrc = realMain || defaultNicheArtUrl(pet);
+  if (!mainSrc) return [];
+  const items = [{
+    kind: 'main', chip: realMain ? '메인 사진' : '기본 그림', title: pet.name,
+    sub: petCaptionLine(pet, placeLabel), src: mainSrc, isDefault: !realMain,
+    canRegister: mine && !realMain, slot: mine ? slotNum : null
+  }];
+  const extraUrl = (mine && slotNum != null) ? (decorExtraUrls.get(slotNum) || null) : null;
+  if (extraUrl) {
+    items.push({
+      kind: 'memory', chip: '추억 사진', title: pet.name,
+      sub: petCaptionLine(pet, placeLabel + ' · 사진액자'), src: extraUrl, isDefault: false,
+      canRegister: false, slot: slotNum
+    });
+  }
+  return items;
+}
+function buildCardItems(hallId, variant) {
+  const n = MINI_CARDS.length;
+  const v = (((variant | 0) % n) + n) % n;
+  const card = MINI_CARDS[v];
+  return [{
+    kind: 'card', chip: '미니 카드', title: card.text,
+    sub: `${LB_PLACE_NAMES[hallId || 'hall1'] || '별빛 추모관'} · 일반 추모칸`, src: miniCardUrl(v),
+    isDefault: false, canRegister: false, slot: null
+  }];
+}
+
+const lb = { open: false, items: [], idx: 0, scale: 1, tx: 0, ty: 0, pointers: new Map(), pinch: null, drag: null, lastTap: 0, lastTapX: 0, lastTapY: 0 };
+
+function lbApply(animate = false) {
+  const img = $('#lbImg'); if (!img) return;
+  img.style.transition = animate ? 'transform .22s cubic-bezier(.2,.8,.3,1)' : 'none';
+  img.style.transform = `translate(${lb.tx.toFixed(2)}px, ${lb.ty.toFixed(2)}px) scale(${lb.scale.toFixed(3)})`;
+  const stage = $('#lbStage'); if (stage) stage.classList.toggle('is-zoomed', lb.scale > 1.01);
+}
+function lbResetZoom(animate = true) { lb.scale = 1; lb.tx = 0; lb.ty = 0; lbApply(animate); }
+function lbClampPan() {
+  const img = $('#lbImg'), vp = $('#lbViewport'); if (!img || !vp) return;
+  const vw = vp.clientWidth || 1, vh = vp.clientHeight || 1;
+  const bw = img.offsetWidth || 1, bh = img.offsetHeight || 1;
+  const mx = Math.max(0, (bw * lb.scale - vw) / 2);
+  const my = Math.max(0, (bh * lb.scale - vh) / 2);
+  lb.tx = clamp(lb.tx, -mx, mx);
+  lb.ty = clamp(lb.ty, -my, my);
+}
+function lbZoomAt(newScale, clientX, clientY, animate = false) {
+  const vp = $('#lbViewport'); if (!vp) return;
+  const r = vp.getBoundingClientRect();
+  const px = clientX - r.left - r.width / 2, py = clientY - r.top - r.height / 2;
+  const s = lb.scale, ns = clamp(newScale, 1, 5);
+  const k = ns / s;
+  lb.tx = px - (px - lb.tx) * k;
+  lb.ty = py - (py - lb.ty) * k;
+  lb.scale = ns;
+  if (ns <= 1.01) { lb.scale = 1; lb.tx = 0; lb.ty = 0; } else lbClampPan();
+  lbApply(animate);
+}
+function lbToggleZoom(clientX, clientY) {
+  if (lb.scale > 1.01) lbResetZoom(true);
+  else lbZoomAt(2.5, clientX, clientY, true);
+  vibrate(6);
+}
+function renderLightbox() {
+  const it = lb.items[lb.idx]; if (!it) return;
+  const img = $('#lbImg');
+  img.src = it.src; img.alt = `${it.title} ${it.chip}`;
+  $('#lbName').textContent = it.title;
+  const kind = $('#lbKind'); kind.textContent = it.chip; kind.dataset.kind = it.kind;
+  const cap = $('#lbCaption'); cap.textContent = it.sub || ''; cap.hidden = !it.sub;
+  const multi = lb.items.length > 1;
+  $('#lbPrev').hidden = !multi; $('#lbNext').hidden = !multi;
+  const dots = $('#lbDots');
+  dots.innerHTML = multi ? lb.items.map((x, i) => `<span class="lb-dot ${i === lb.idx ? 'is-on' : ''}"></span>`).join('') : '';
+  dots.hidden = !multi;
+  const reg = $('#lbRegister'); reg.hidden = !it.canRegister;
+  const note = $('#lbNote'); note.hidden = !it.isDefault;
+  if (it.isDefault) note.textContent = it.canRegister ? '아직 등록한 사진이 없어 기본 그림으로 보여요. 사진을 올리면 이 자리에 담겨요.' : (it.kind === 'main' ? '아직 사진이 등록되지 않아 기본 그림으로 보여요.' : '');
+  lbResetZoom(false);
+}
+function openLightbox(items, startKind = 'main') {
+  if (!items || !items.length) return;
+  lb.items = items;
+  const found = items.findIndex((it) => it.kind === startKind);
+  lb.idx = found >= 0 ? found : 0;
+  lb.open = true; lb.pointers.clear(); lb.pinch = null; lb.drag = null; lb.lastTap = 0;
+  const el = $('#lightbox'); el.hidden = false; el.setAttribute('aria-hidden', 'false');
+  renderLightbox();
+  try { $('#lbClose').focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  vibrate(6);
+}
+function closeLightbox() {
+  if (!lb.open) return;
+  lb.open = false; lb.items = []; lb.idx = 0; lb.pointers.clear(); lb.pinch = null; lb.drag = null;
+  const el = $('#lightbox'); el.hidden = true; el.setAttribute('aria-hidden', 'true');
+  const img = $('#lbImg'); img.removeAttribute('src');
+  lbResetZoom(false);
+}
+function lbGo(delta) {
+  if (lb.items.length < 2) return;
+  lb.idx = (lb.idx + delta + lb.items.length) % lb.items.length;
+  renderLightbox();
+  chime('click'); vibrate(5);
+}
+function openLightboxForPlot(plot, startKind = 'main') {
+  const items = buildPhotoItemsForPlot(plot);
+  if (!items.length) return;
+  const kind = items.some((it) => it.kind === startKind) ? startKind : 'main';
+  openLightbox(items, kind);
+}
+function openLightboxForSlot(slot, startKind = 'main') {
+  const s = Number(slot);
+  const plot = world.plotsById[petIdForSlot(s)] || null;
+  if (!plot || !plot.pet) { toast('먼저 우리 아이 추모칸을 등록해 주세요 🐾', 2000); return; }
+  openLightboxForPlot(plot, startKind);
+}
+
+function initLightbox() {
+  const vp = $('#lbViewport'); if (!vp) return;
+  vp.addEventListener('pointerdown', (e) => {
+    if (!lb.open) return;
+    e.preventDefault();
+    try { vp.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    lb.pointers.set(e.pointerId, { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now(), moved: false });
+    if (lb.pointers.size === 2) {
+      // 두 손가락 핀치 시작 — 두 포인터 모두 '이동함'으로 표시해 핀치 끝을 탭으로 오인하지 않게
+      lb.pointers.forEach((p) => { p.moved = true; });
+      const pts = Array.from(lb.pointers.values());
+      lb.pinch = { span: Math.max(12, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)), scale: lb.scale, tx: lb.tx, ty: lb.ty, mid: { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 } };
+      lb.drag = null;
+    } else if (lb.pointers.size === 1) {
+      lb.drag = { id: e.pointerId, x: e.clientX, y: e.clientY, tx: lb.tx, ty: lb.ty };
+    }
+  });
+  vp.addEventListener('pointermove', (e) => {
+    if (!lb.open || !lb.pointers.has(e.pointerId)) return;
+    const p = lb.pointers.get(e.pointerId);
+    if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) > 8) p.moved = true;
+    p.x = e.clientX; p.y = e.clientY;
+    if (lb.pinch && lb.pointers.size >= 2) {
+      const pts = Array.from(lb.pointers.values());
+      const span = Math.max(8, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y));
+      const mid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+      const ns = clamp(lb.pinch.scale * (span / lb.pinch.span), 1, 5);
+      const r = vp.getBoundingClientRect();
+      const p0x = lb.pinch.mid.x - r.left - r.width / 2, p0y = lb.pinch.mid.y - r.top - r.height / 2;
+      const p1x = mid.x - r.left - r.width / 2, p1y = mid.y - r.top - r.height / 2;
+      const k = ns / lb.pinch.scale;
+      lb.scale = ns;
+      lb.tx = p1x - (p0x - lb.pinch.tx) * k;
+      lb.ty = p1y - (p0y - lb.pinch.ty) * k;
+      if (ns <= 1.01) { lb.scale = 1; lb.tx = 0; lb.ty = 0; } else lbClampPan();
+      lbApply(false);
+      return;
+    }
+    if (!lb.drag || lb.drag.id !== e.pointerId) return;
+    const dx = e.clientX - lb.drag.x, dy = e.clientY - lb.drag.y;
+    if (lb.scale > 1.01) {
+      lb.tx = lb.drag.tx + dx; lb.ty = lb.drag.ty + dy;
+      lbClampPan(); lbApply(false);
+    } else if (lb.items.length > 1 && Math.abs(dx) > 6) {
+      const img = $('#lbImg');
+      img.style.transition = 'none';
+      img.style.transform = `translate(${(dx * 0.32).toFixed(1)}px, ${(dy * 0.06).toFixed(1)}px) scale(1)`;
+    }
+  });
+  vp.addEventListener('pointerup', (e) => {
+    if (!lb.open || !lb.pointers.has(e.pointerId)) return;
+    const p = lb.pointers.get(e.pointerId);
+    lb.pointers.delete(e.pointerId);
+    const wasPinch = !!lb.pinch;
+    if (lb.pointers.size < 2) lb.pinch = null;
+    if (lb.pointers.size === 1) {
+      const rest = Array.from(lb.pointers.entries())[0];
+      lb.drag = { id: rest[0], x: rest[1].x, y: rest[1].y, tx: lb.tx, ty: lb.ty };
+      return;
+    }
+    if (wasPinch) { lb.drag = null; return; }
+    const dx = e.clientX - p.sx, dy = e.clientY - p.sy;
+    const dt = performance.now() - p.t;
+    const isTap = !p.moved && dt < 420 && Math.hypot(dx, dy) < 9;
+    if (isTap) {
+      const now = performance.now();
+      const near = Math.hypot(e.clientX - lb.lastTapX, e.clientY - lb.lastTapY) < 36;
+      if (now - lb.lastTap < 320 && near) { lb.lastTap = 0; lbToggleZoom(e.clientX, e.clientY); return; }
+      lb.lastTap = now; lb.lastTapX = e.clientX; lb.lastTapY = e.clientY;
+      if (lb.scale <= 1.01) {
+        const ir = $('#lbImg').getBoundingClientRect();
+        if (e.clientX < ir.left || e.clientX > ir.right || e.clientY < ir.top || e.clientY > ir.bottom) { closeLightbox(); return; }
+      }
+      return;
+    }
+    if (lb.scale <= 1.01) {
+      if (lb.items.length > 1 && Math.abs(dx) > 46 && Math.abs(dx) > Math.abs(dy) * 1.2) lbGo(dx < 0 ? 1 : -1);
+      else lbResetZoom(true);
+    }
+    lb.drag = null;
+  });
+  vp.addEventListener('pointercancel', (e) => {
+    lb.pointers.delete(e.pointerId); lb.pinch = null; lb.drag = null; lbResetZoom(true);
+  });
+  vp.addEventListener('wheel', (e) => {
+    if (!lb.open) return;
+    e.preventDefault();
+    const f = Math.exp(-clamp(e.deltaY, -400, 400) * 0.0016);
+    const ns = lb.scale * f;
+    if (ns <= 1.01) { lbResetZoom(true); return; }
+    lbZoomAt(ns, e.clientX, e.clientY, false);
+  }, { passive: false });
+  $('#lbPrev').addEventListener('click', () => lbGo(-1));
+  $('#lbNext').addEventListener('click', () => lbGo(1));
+  $('#lbClose').addEventListener('click', closeLightbox);
+  $('#lightbox').addEventListener('click', (e) => { if (e.target.closest('[data-lb-close]')) closeLightbox(); });
+  $('#lbRegister').addEventListener('click', () => {
+    const it = lb.items[lb.idx];
+    if (!it || !it.canRegister || it.slot == null) return;
+    closeLightbox();
+    if (currentSheet) closeSheet(currentSheet);
+    openPetForm(Number(it.slot));
+    chime('click');
+  });
+}
+/* 시트(내 추모칸 · 꾸미기)의 사진 썸네일 [data-lb-slot] 탭 → 확대 보기 */
+document.addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-lb-slot]');
+  if (!btn || lb.open) return;
+  e.preventDefault();
+  openLightboxForSlot(Number(btn.getAttribute('data-lb-slot')), btn.getAttribute('data-lb-kind') || 'main');
+});
+
+/* 3D 화면 탭 판정 — 탭(짧게)과 드래그 회전을 구분해서 사진 · 카드 · 빈 자리 처리 */
+let sceneTap = null;
+function handleSceneTapAt(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
+  const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
+  const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
+  const hall = world.hallAt(player.x, player.z);
+  const hit = world.pickAt(nx, ny, hall ? hall.id : null);
+  if (!hit) return;
+  if (hit.type === 'main') { chime('click'); vibrate(8); openLightboxForPlot(hit.plot, 'main'); }
+  else if (hit.type === 'memory') { chime('click'); vibrate(8); openLightboxForPlot(hit.plot, 'memory'); }
+  else if (hit.type === 'card') { chime('click'); vibrate(8); openLightbox(buildCardItems(hit.hallId, hit.variant), 'card'); }
+  else if (hit.type === 'sign') {
+    const plot = hit.plot; if (!plot) return;
+    if (plot.kind === 'mine') { chime('click'); openPetForm(plot.slot, plot.isNiche ? (plot.hallId || 'hall1') : 'mygarden'); }
+    else if (plot.kind === 'premium') { chime('click'); openPremiumSheet(); }
+  }
+}
+function finishSceneTap(e, ok) {
+  const t = sceneTap; sceneTap = null;
+  if (!ok || !t || t.id !== e.pointerId || t.moved) return;
+  if (performance.now() - t.t > 480) return;
+  if (!started || lb.open || anySheetOpen()) return;
+  handleSceneTapAt(e.clientX, e.clientY);
+}
 
 /* ══════════════ 추모칸(내 아이) 동기화 · 위치(관) · 꾸미기 ══════════════ */
 function myPet(slot) { return state.myPets.find((p) => Number(p.slot) === Number(slot)) || null; }
@@ -665,8 +981,10 @@ function openPetSheet(mode = 'list', slot = null) {
 function slotThumbHtml(slot) {
   const pet = myPet(slot); const id = petIdForSlot(slot);
   const url = photoData.get(id);
-  if (pet && url) return `<span class="slot-thumb"><img src="${url}" alt=""></span>`;
-  if (pet) return `<span class="slot-thumb">${SPECIES[pet.species]?.emoji || '🐾'}</span>`;
+  if (pet) {
+    const inner = url ? `<img src="${url}" alt="">` : `${SPECIES[pet.species]?.emoji || '🐾'}`;
+    return `<button type="button" class="slot-thumb slot-thumb--zoom" data-lb-slot="${slot}" data-lb-kind="main" aria-label="${esc(pet.name)} 사진 크게 보기" title="눌러서 크게 보기">${inner}<span class="slot-zoom-ico" aria-hidden="true">🔍</span></button>`;
+  }
   return `<span class="slot-thumb">＋</span>`;
 }
 function renderPetSheet() {
@@ -952,10 +1270,10 @@ function renderDecorSheet() {
         </div>
         ${cat === 'frame' ? `
         <div class="decor-photo-row">
-          <div class="decor-photo-prev">${extraUrl ? `<img src="${extraUrl}" alt="추억 사진">` : (mainUrl ? `<img src="${mainUrl}" alt="메인 사진">` : '🐾')}</div>
+          <button type="button" class="decor-photo-prev decor-photo-prev--zoom" data-lb-slot="${slot}" data-lb-kind="${extraUrl ? 'memory' : 'main'}" aria-label="액자 사진 크게 보기" title="눌러서 크게 보기">${extraUrl ? `<img src="${extraUrl}" alt="추억 사진">` : (mainUrl ? `<img src="${mainUrl}" alt="메인 사진">` : '🐾')}<span class="decor-zoom-ico" aria-hidden="true">🔍</span></button>
           <div class="decor-photo-info">
             <b>${extraUrl ? '추억 사진 사용 중' : (mainUrl ? '메인 사진 사용 중' : '기본 추억 그림 사용 중')}</b>
-            <span>사진액자에는 추억 사진 → 메인 사진 → 기본 그림 순으로 담겨요.</span>
+            <span>사진액자에는 추억 사진 → 메인 사진 → 기본 그림 순으로 담겨요. 사진를 누르면 크게 볼 수 있어요.</span>
             <div class="decor-photo-btns">
               <button type="button" class="mini-btn" id="decorPhotoBtn">${extraUrl ? '추억 사진 바꾸기' : '추억 사진 넣기'}</button>
               ${extraUrl ? '<button type="button" class="mini-btn mini-btn--ghost" id="decorPhotoDel">지우기</button>' : ''}
@@ -1031,9 +1349,10 @@ function renderOfferSheet() {
   const age = ageText(pet); if (age) bits.push(age);
   $('#offerTitle').textContent = `💐 ${pet.name}에게 마음 전하기`;
   const letter = (pet.letter || '').trim();
+  const thumb = plot.pet ? (photoData.get(plot.id) || (plot._photoImg && plot._photoImg.src) || defaultNicheArtUrl(pet)) : '';
   $('#offerBody').innerHTML = `
     <div class="offer-pet">
-      <span class="offer-pet-ico" aria-hidden="true">${sp.emoji}</span>
+      ${thumb ? `<button type="button" class="offer-photo" id="offerPhotoBtn" aria-label="${esc(pet.name)} 사진 크게 보기" title="눌러서 크게 보기"><img src="${thumb}" alt=""><span class="offer-photo-zoom" aria-hidden="true">🔍</span></button>` : `<span class="offer-pet-ico" aria-hidden="true">${sp.emoji}</span>`}
       <div><div class="offer-pet-name">${esc(pet.name)}</div><div class="offer-pet-meta">${bits.join(' · ')}</div></div>
     </div>
     ${letter ? `<div class="offer-letter"><b>💌 ${esc(pet.name)}에게 남긴 추모 편지</b>${esc(letter)}</div>` : ''}
@@ -1049,6 +1368,8 @@ function renderOfferSheet() {
     </div>
     ${plot.kind === 'mine' ? `<div class="offer-actions"><button type="button" class="mini-btn" id="offerEditBtn">✏️ 사진 · 추모 편지 수정하기</button>${plot.pet ? '<button type="button" class="mini-btn" id="offerDecorBtn">🎀 추모칸 꾸미기</button>' : ''}</div>` : ''}
     <p class="sheet-note">프로토타입 체험 — 실제 결제는 이루어지지 않아요. 선택하시면 아이 곁으로 걸어가 마음을 올려요.</p>`;
+  const opb = $('#offerPhotoBtn');
+  if (opb) opb.addEventListener('click', () => { openLightboxForPlot(plot, 'main'); });
   $('#offerBody').querySelectorAll('[data-offer]').forEach((b) => b.addEventListener('click', () => {
     const kind = b.getAttribute('data-offer');
     closeSheet('offerSheet');
@@ -1350,7 +1671,7 @@ function updatePlayer(dt) {
   }
   if (autoWalk) { updateAutoWalk(dt); return; }
   let ix = 0, iy = 0, moving = false;
-  if (!anySheetOpen() && !guardian.isBusy()) {
+  if (!anySheetOpen() && !lb.open && !guardian.isBusy()) {
     if (joyVec.active) { ix += joyVec.x; iy += joyVec.y; }
     if (keys.has('KeyW') || keys.has('ArrowUp')) iy -= 1;
     if (keys.has('KeyS') || keys.has('ArrowDown')) iy += 1;
@@ -1411,23 +1732,27 @@ let drag = { id: null, x: 0, y: 0 };
 const touches = new Map();      // pointerId -> { x, y } (터치 포인터만)
 let pinch = null;               // { span, dist } 두 손가락 핀치 시작 상태
 canvas.addEventListener('pointerdown', (e) => {
-  if (!started || anySheetOpen()) return;
+  if (!started || anySheetOpen() || lb.open) return;
   if (e.pointerType === 'touch') {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
     if (touches.size === 1) {
       drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY;
+      sceneTap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
     } else if (touches.size === 2) {
       const pts = Array.from(touches.values());
       pinch = { span: Math.max(12, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)), dist: effectiveDist(world.hallAt(player.x, player.z)) };
       drag.id = null;   // 핀치 중에는 시점 회전을 멈춤
+      sceneTap = null;  // 두 손가락 핀치는 탭이 아님
     }
     return;
   }
   drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY;
+  sceneTap = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), moved: false };
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
 });
 canvas.addEventListener('pointermove', (e) => {
+  if (sceneTap && sceneTap.id === e.pointerId && Math.hypot(e.clientX - sceneTap.x, e.clientY - sceneTap.y) > 9) sceneTap.moved = true;
   if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
     touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (pinch && touches.size >= 2) {
@@ -1446,7 +1771,8 @@ canvas.addEventListener('pointermove', (e) => {
   player.camYaw -= dx * 0.0048;
   player.camPitch = clamp(player.camPitch + dy * 0.0032, 0.1, 0.95);
 });
-const endDrag = (e) => {
+const endDrag = (e, ok = true) => {
+  finishSceneTap(e, ok);
   if (e.pointerType === 'touch') {
     touches.delete(e.pointerId);
     if (touches.size < 2) pinch = null;
@@ -1455,16 +1781,24 @@ const endDrag = (e) => {
   }
   if (drag.id === e.pointerId) drag.id = null;
 };
-canvas.addEventListener('pointerup', endDrag);
-canvas.addEventListener('pointercancel', endDrag);
+canvas.addEventListener('pointerup', (e) => endDrag(e, true));
+canvas.addEventListener('pointercancel', (e) => endDrag(e, false));
 canvas.addEventListener('wheel', (e) => {
-  if (!started || anySheetOpen()) return;
+  if (!started || anySheetOpen() || lb.open) return;
   e.preventDefault();
   setZoomDist(effectiveDist(world.hallAt(player.x, player.z)) * Math.exp(clamp(e.deltaY, -400, 400) * ZOOM.wheel), { silent: true, haptic: false });
 }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 window.addEventListener('keydown', (e) => {
+  if (lb.open) {
+    if (e.code === 'Escape') { e.preventDefault(); closeLightbox(); return; }
+    if (e.code === 'ArrowLeft') { e.preventDefault(); lbGo(-1); return; }
+    if (e.code === 'ArrowRight') { e.preventDefault(); lbGo(1); return; }
+    if (e.code === 'Equal' || e.code === 'NumpadAdd') { e.preventDefault(); lbZoomAt(lb.scale * 1.25, window.innerWidth / 2, window.innerHeight / 2, true); return; }
+    if (e.code === 'Minus' || e.code === 'NumpadSubtract' || e.code === 'Digit0') { e.preventDefault(); if (e.code === 'Digit0' || lb.scale <= 1.3) lbResetZoom(true); else lbZoomAt(lb.scale / 1.25, window.innerWidth / 2, window.innerHeight / 2, true); return; }
+    return;
+  }
   if (e.target && /^(INPUT|TEXTAREA)$/.test(e.target.tagName)) {
     if (e.code === 'Escape') e.target.blur();
     return;
@@ -1507,11 +1841,16 @@ function bindHud() {
     const label = TIME_MODES.find((m) => m.id === mode)?.label || '';
     toast(mode === 'night' ? '🌙 별빛이 반짝이는 밤 정원이 되었어요' : mode === 'sunset' ? '🌇 노을빛으로 물든 정원이 되었어요' : '☀ 따사로운 낮 정원이 되었어요', 1900);
   }));
-  // 소리
+  // 소리 — 스피커 버튼 UI는 실제 재생/음소거 설정과 항상 동기화
   const sb = $('#soundBtn');
-  const syncSound = () => { sb.textContent = state.sound ? '🔊' : '🔇'; sb.setAttribute('aria-pressed', state.sound ? 'true' : 'false'); };
-  syncSound();
-  sb.addEventListener('click', () => { state.sound = !state.sound; saveState(state); syncSound(); music.setEnabled(state.sound); if (state.sound) { unlockMusic(); chime('click'); } toast(state.sound ? '🎵 은은한 배경음악을 켰어요' : '🔇 소리를 꺼 두었어요', 1700); });
+  syncSoundUi();
+  sb.addEventListener('click', () => {
+    state.sound = !state.sound; saveState(state);
+    if (state.sound) { music.setEnabled(true); unlockMusic(1.8); chime('click'); }
+    else { music.setEnabled(false); }
+    syncSoundUi();
+    toast(state.sound ? '🎵 은은한 배경음악을 켰어요' : '🔇 소리를 꺼 두었어요', 1700);
+  });
   // 프롬프트
   $('#prompt').addEventListener('click', triggerPrompt);
   $('#btnSit').addEventListener('click', toggleSit);
@@ -1613,7 +1952,7 @@ function enterGarden() {
   setTimeout(() => { $('#entryGate').hidden = true; }, 400);
   $('#hud').hidden = false;
   started = true;
-  unlockMusic();
+  unlockMusic(2.0);
   teleportTo(0, 14.8, Math.PI, 0, 0.36, 6.6, true);
   setZoneChip('🌸 입구 정원', true);
   chime('welcome');
@@ -1752,6 +2091,7 @@ function init() {
   loadSavedPhotos();
   bindHud();
   initEntry();
+  initLightbox();
   // 시간 버튼 초기 상태
   $$('.time-btn[data-time]').forEach((x) => { const on = x.getAttribute('data-time') === state.timeMode; x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
 
@@ -1820,7 +2160,39 @@ window.__rb = {
   world,
   info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures }),
   music: () => music.getState(),
-  musicUnlock: () => { unlockMusic(); return music.getState(); },
+  musicUnlock: () => { unlockMusic(2.0); return music.getState(); },
+  lightbox: () => ({
+    open: lb.open, idx: lb.idx, count: lb.items.length, kinds: lb.items.map((i) => i.kind), chips: lb.items.map((i) => i.chip),
+    chip: lb.items[lb.idx] ? lb.items[lb.idx].chip : null, title: lb.items[lb.idx] ? lb.items[lb.idx].title : null,
+    sub: lb.items[lb.idx] ? lb.items[lb.idx].sub : null, isDefault: !!(lb.items[lb.idx] && lb.items[lb.idx].isDefault),
+    canRegister: !!(lb.items[lb.idx] && lb.items[lb.idx].canRegister), scale: lb.scale, tx: +lb.tx.toFixed(1), ty: +lb.ty.toFixed(1),
+    visible: !!(document.querySelector('#lightbox') && !document.querySelector('#lightbox').hidden),
+    imgLoaded: (() => { const im = document.querySelector('#lbImg'); return !!(im && im.complete && im.naturalWidth > 0); })(),
+    imgSize: (() => { const im = document.querySelector('#lbImg'); return im ? [im.naturalWidth, im.naturalHeight] : null; })()
+  }),
+  pickAt: (clientX, clientY) => {
+    const rect = canvas.getBoundingClientRect();
+    const nx = ((clientX - rect.left) / rect.width) * 2 - 1, ny = -((clientY - rect.top) / rect.height) * 2 + 1;
+    const hall = world.hallAt(player.x, player.z);
+    const hit = world.pickAt(nx, ny, hall ? hall.id : null);
+    if (!hit) return null;
+    return { type: hit.type, id: hit.plot ? hit.plot.id : null, kind: hit.plot ? hit.plot.kind : null, hallId: hit.hallId || (hit.plot ? (hit.plot.isNiche ? (hit.plot.hallId || 'hall1') : 'outdoor') : null), variant: hit.variant != null ? hit.variant : null, instanceId: hit.instanceId != null ? hit.instanceId : null };
+  },
+  pickPoints: () => {
+    const hall = world.hallAt(player.x, player.z);
+    const rect = canvas.getBoundingClientRect();
+    const pts = world.pickDebugPoints(hall ? hall.id : null);
+    const cx = (p) => Math.round(rect.left + ((p.nx + 1) / 2) * rect.width);
+    const cy = (p) => Math.round(rect.top + ((1 - p.ny) / 2) * rect.height);
+    return {
+      hall: hall ? hall.id : null, rect: [Math.round(rect.left), Math.round(rect.top), Math.round(rect.width), Math.round(rect.height)],
+      points: pts.map((p) => {
+        const X = cx(p), Y = cy(p);
+        return { ...p, x: X, y: Y, onScreen: p.z < 1 && Math.abs(p.nx) <= 0.94 && Math.abs(p.ny) <= 0.94 && X >= rect.left + 2 && X <= rect.right - 2 && Y >= rect.top + 2 && Y <= rect.bottom - 2 };
+      })
+    };
+  },
+  closeLightbox: () => { closeLightbox(); return window.__rb.lightbox(); },
   hallAt: () => { const h = world.hallAt(player.x, player.z); return h ? h.id : null; }
 };
 

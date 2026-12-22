@@ -1,9 +1,10 @@
 /* ============================================================
-   별빛 무지개다리 — 은은한 배경음악 (v1.1.2)
+   별빛 무지개다리 — 은은한 배경음악 (v1.1.3)
    Web Audio API 실시간 합성: 오르골 멜로디 + 따뜻한 패드 + 낮은 베이스
    · 저작권 없는 100% 합성음
-   · 모바일/삼성 인터넷 자동재생 정책 대응 — 첫 사용자 터치/클릭에서 페이드인
-   · 우측 상단 🔊 토글과 연동 (OFF 시 부드럽게 페이드아웃)
+   · v1.1.3: 로드 직후 자동 재생 시도 → 브라우저 정책으로 막히면 첫 사용자
+     제스처(pointerdown · touchstart · click · keydown)에서 즉시 resume + 2초 페이드인
+   · 사용자가 🔊 버튼으로 끈 경우에만 음소거 유지 (자동 재개 안 함)
    ============================================================ */
 
 const MASTER = 0.5;
@@ -43,6 +44,9 @@ export function createAmbientMusic() {
   let nextStepTime = 0, stepIndex = 0; // 연속 스텝 카운터
   let noteCount = 0;
   let dead = false;
+  let targetGain = 0;      // 현재 지향 게인 (MASTER 또는 0)
+  let kickCount = 0;       // resume 시도 횟수 (검증용)
+  let startedAt = 0;       // 실제로 소리가 나기 시작한 시각 (성능 시간)
 
   function build() {
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -69,6 +73,11 @@ export function createAmbientMusic() {
       const dFilter = ctx.createBiquadFilter(); dFilter.type = 'lowpass'; dFilter.frequency.value = 2200;
       const dOut = ctx.createGain(); dOut.gain.value = 0.32;
       delay.connect(dFilter); dFilter.connect(fb); fb.connect(delay); dFilter.connect(dOut); dOut.connect(master);
+
+      // 브라우저 정책으로 잠겨 있다가 제스처로 풀리면 그 즉시 오르골을 깨운다
+      ctx.onstatechange = () => {
+        if (ctx && ctx.state === 'running' && enabled) wake();
+      };
       return true;
     } catch (e) {
       ctx = null; return false;
@@ -135,7 +144,9 @@ export function createAmbientMusic() {
   }
 
   function scheduler() {
-    if (!ctx || ctx.state !== 'running') return;
+    if (!ctx || ctx.state !== 'running' || !enabled) return;
+    // 오래 쉬었거나 막 깨어난 경우 밀린 스텝을 몰아서 치지 않도록 기준을 현재로 맞춘다
+    if (nextStepTime < ctx.currentTime - 0.1) nextStepTime = ctx.currentTime + 0.08;
     while (nextStepTime < ctx.currentTime + 0.9) {
       scheduleStep(stepIndex, nextStepTime);
       stepIndex++;
@@ -146,40 +157,62 @@ export function createAmbientMusic() {
   function startScheduler() {
     if (started || !ctx) return;
     started = true;
-    nextStepTime = ctx.currentTime + 0.35;
+    nextStepTime = ctx.currentTime + 0.25;
     scheduler();
     timer = setInterval(scheduler, 240);
   }
 
-  function fadeTo(v, sec = 3.5) {
+  function rampTo(v, sec) {
     if (!master || !ctx) return;
+    targetGain = v;
     try {
-      master.gain.cancelScheduledValues(ctx.currentTime);
-      master.gain.setValueAtTime(Math.max(0.0001, master.gain.value), ctx.currentTime);
-      master.gain.linearRampToValueAtTime(v, ctx.currentTime + sec);
+      const t = ctx.currentTime;
+      const cur = Math.max(0.0001, master.gain.value);
+      master.gain.cancelScheduledValues(t);
+      master.gain.setValueAtTime(cur, t);
+      master.gain.linearRampToValueAtTime(v, t + Math.max(0.05, sec));
     } catch (e) { /* ignore */ }
   }
 
-  function unlock() {
-    if (dead) return;
-    if (!ctx && !build()) { dead = true; return; }
-    try { if (ctx.state === 'suspended') ctx.resume(); } catch (e) { /* ignore */ }
-    if (enabled) {
-      startScheduler();
-      if (master.gain.value < 0.01) fadeTo(MASTER, 4.0);
+  /* 정책이 풀려 ctx가 running이 되면: 스케줄러 가동 + 2초 은은한 페이드인 */
+  function wake(fadeSec = 2.0) {
+    if (!ctx || !master || dead) return;
+    if (ctx.state !== 'running' || !enabled) return;
+    startScheduler();
+    if (targetGain !== MASTER || master.gain.value < MASTER * 0.9) {
+      if (!startedAt) startedAt = performance.now();
+      rampTo(MASTER, fadeSec);
     }
   }
 
+  /* 로드 직후 자동 재생 시도 · 첫 사용자 제스처에서도 호출 (여러 번 불러도 안전) */
+  function kick(fadeSec = 2.0) {
+    if (dead) return getState();
+    if (!enabled) return getState();
+    kickCount++;
+    if (!ctx && !build()) { dead = true; return getState(); }
+    const sec = Math.min(2.5, Math.max(1.5, fadeSec));   // 요구 페이드인 범위 1.5~2.5초
+    try {
+      const p = ctx.state === 'suspended' && ctx.resume ? ctx.resume() : null;
+      if (p && p.then) p.then(() => wake(sec)).catch(() => { /* 제스처 전이면 나중에 다시 */ });
+    } catch (e) { /* ignore */ }
+    if (ctx.state === 'running') wake(sec);
+    return getState();
+  }
+
+  /* compat: 기존 unlock 이름 유지 */
+  function unlock() { return kick(2.0); }
+
   function setEnabled(v) {
     enabled = !!v;
-    if (enabled) { unlock(); if (ctx && started) fadeTo(MASTER, 1.6); }
-    else if (ctx && master) fadeTo(0.0001, 0.9);
+    if (enabled) kick(1.6);
+    else { if (ctx && master) rampTo(0.0001, 0.7); }
   }
 
   function onVisibility(visible) {
-    if (!ctx) return;
+    if (!ctx || !enabled) return;
     try {
-      if (visible) { if (enabled) ctx.resume(); }
+      if (visible) { const p = ctx.resume(); if (p && p.then) p.then(() => wake(2.0)).catch(() => {}); if (ctx.state === 'running') wake(2.0); }
       else if (ctx.state === 'running') ctx.suspend();
     } catch (e) { /* ignore */ }
   }
@@ -188,9 +221,11 @@ export function createAmbientMusic() {
     return {
       supported: !!(window.AudioContext || window.webkitAudioContext),
       created: !!ctx, state: ctx ? ctx.state : 'none', enabled, started,
-      master: master ? +master.gain.value.toFixed(3) : 0, noteCount, step: stepIndex
+      master: master ? +master.gain.value.toFixed(3) : 0, target: targetGain, noteCount, step: stepIndex,
+      kickCount, startedAt: startedAt ? Math.round(startedAt) : 0,
+      audible: !!(ctx && ctx.state === 'running' && enabled && master && master.gain.value > 0.01)
     };
   }
 
-  return { unlock, setEnabled, onVisibility, getState, isEnabled: () => enabled };
+  return { kick, unlock, setEnabled, onVisibility, getState, isEnabled: () => enabled };
 }

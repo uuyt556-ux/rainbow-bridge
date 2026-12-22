@@ -1,5 +1,5 @@
 /* ============================================================
-   별빛 무지개다리 — 별빛 추모관 2~5관 (v1.1.2)
+   별빛 무지개다리 — 별빛 추모관 2~5관 (v1.1.3)
    2관 온실 보타닉관 · 3관 한옥 달빛관 · 4관 구름 갤러리관 · 5관 별빛 도서관관
    각 관은 1관보다 크고, 인테리어·색감·가구·조명·소품 테마가 뚜렷하게 다르다.
    5관 별빛 도서관관은 1~5관 중 가장 크고 웅장한 대표(시그니처) 추모관.
@@ -396,6 +396,10 @@ function buildNichesForHall(h, g, api, o) {
     const inst = new THREE.InstancedMesh(new THREE.PlaneGeometry(o.cardW, o.cardH), mat, list.length);
     list.forEach((s, i) => inst.setMatrixAt(i, put(halfW - o.cardInset, s.y + o.cardY, s.z, s.side)));
     inst.instanceMatrix.needsUpdate = true; inst.frustumCulled = false; g.add(inst);
+    // v1.1.3 탭 확대용 — 일반 미니 카드 인스턴스 메타(변형·관·각 카드 중심 월드좌표)
+    inst.userData.rbHallId = h.id;
+    inst.userData.rbGenericCard = { variant: v, hallId: h.id, positions: list.map((s) => [h.cx + s.side * (halfW - o.cardInset), s.y + o.cardY, h.zS + s.z]) };
+    if (api.genericCards) api.genericCards.push(inst);
   }
   // 유골함 + 명판
   {
@@ -551,7 +555,7 @@ function makeThemedLinkedNiche(h, g, api, o, def) {
     pedestalTop: new THREE.Vector3(worldX(frameAbs - 0.36 * s), def.y + 0.55, wz),
     burstPos: new THREE.Vector3(worldX(frameAbs - 0.42 * s), def.y + 0.5, wz),
     anchor: new THREE.Vector3(worldX(frameAbs - 0.3 * s), def.y + 1.05, wz),
-    offerings: [], petG, sign, signCv, signTex, photoCv, photoTex, tagCv, tagTex, halo, haloRec, layout: lay, _photoImg: null, _decorExtraImg: null,
+    offerings: [], photo, petG, sign, signCv, signTex, photoCv, photoTex, tagCv, tagTex, halo, haloRec, layout: lay, _photoImg: null, _decorExtraImg: null,
     setActive() {},
     showEmpty() {
       this.pet = null; petG.visible = false; sign.visible = true;
@@ -591,7 +595,7 @@ function makeThemedLinkedNiche(h, g, api, o, def) {
         try { item = createDecorItem(cat, id, { pet: this.pet, photoImg: cat === 'frame' ? frameImg : null, low: true, frameStyle: id }); } catch (e) { return; }
         item.position.set(x, lay.decorBaseY, z); item.rotation.y = rotY;
         decorG.add(item);
-        if (cat === 'frame') decorFrameItem = item;
+        if (cat === 'frame') { decorFrameItem = item; item.userData.rbPick = { type: 'memory', plot: this }; }
       };
       place('flower', spec.flower, -lay.slotX, lay.decorSideZ, 0.28);
       place('frame', spec.frame, lay.slotX, lay.decorSideZ, -0.28);
@@ -619,6 +623,8 @@ function makeThemedLinkedNiche(h, g, api, o, def) {
     removeAllOfferings() { this.offerings.forEach((o) => ng.remove(o)); this.offerings = []; }
   };
   if (def.pet) handle.applyPet(def.pet); else handle.showEmpty();
+  photo.userData.rbPick = { type: 'main', plot: handle };
+  sign.userData.rbPick = { type: 'sign', plot: handle };
   return handle;
 }
 

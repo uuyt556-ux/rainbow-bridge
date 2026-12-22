@@ -13,7 +13,8 @@ const DEFAULTS = {
   profile: null,            // { nick, avatar }
   timeMode: 'day',
   sound: true,
-  myPets: [],               // [{ slot: 0..2, name, species, crossed, birthday, letter }]
+  myPets: [],               // [{ slot: 0..2, name, species, crossed, birthday, letter, placeId }]
+  decor: {},                // { slot: { flower, snack, frame } } — 추모칸 꾸미기 (v1.1.2)
   wishes: [],               // [{ text, color, nick, ts }]
   notes: [],                // [{ nick, text, ts }]
   offerings: {},            // { plotId: [{ kind, ts }] }
@@ -29,6 +30,7 @@ export function loadState() {
     return {
       ...DEFAULTS, ...data,
       offerings: (data && data.offerings) || {},
+      decor: (data && data.decor && typeof data.decor === 'object') ? data.decor : {},
       myPets: Array.isArray(data && data.myPets) ? data.myPets : [],
       wishes: Array.isArray(data && data.wishes) ? data.wishes : [],
       notes: Array.isArray(data && data.notes) ? data.notes : []

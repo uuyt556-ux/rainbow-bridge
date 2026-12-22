@@ -1,5 +1,5 @@
 /* ============================================================
-   별빛 무지개다리 — 메인 컨트롤러 (v1.0.0)
+   별빛 무지개다리 — 메인 컨트롤러 (v1.1.2)
    입장 · 3D 정원 조작 · 추모칸 등록 · 공양 · 소원등 · 위로 한마디
    ============================================================ */
 import * as THREE from '../vendor/three.module.min.js';
@@ -9,7 +9,7 @@ import {
   NPC_KEYWORD_REPLIES, WISH_COLORS, PREMIUM_PLANS, SYMBOLS, SYMBOL_MAP, normalizeOfferKind
 } from './data.js';
 import {
-  loadState, saveState, savePhoto, loadPhoto, deletePhoto, compressPhoto, upcomingEvents, fmtKo, fmtKoLong, ageText, todayStr
+  loadState, saveState, savePhoto, loadPhoto, deletePhoto, compressPhoto, loadImage, upcomingEvents, fmtKo, fmtKoLong, ageText, todayStr
 } from './store.js';
 import { createWorld } from './world.js';
 import { createGuardian } from './avatar.js';
@@ -61,8 +61,17 @@ function buildGuardian(styleId) {
   if (playerLabel) playerLabel.el.textContent = '🐾 ' + (state.profile ? state.profile.nick : '집사');
 }
 
-/* ══════════════ 플레이어 · 카메라 ══════════════ */
-const player = { x: 0, z: 14.8, yaw: Math.PI, camYaw: 0, camPitch: 0.36, camDist: 6.6 };
+/* ══════════════ 플레이어 · 카메라 · 줌 ══════════════ */
+const player = { x: 0, z: 14.8, yaw: Math.PI, camYaw: 0, camPitch: 0.36, camDist: 6.6, outdoorBase: 6.6 };
+/* v1.1.2 줌(확대/축소) — 버튼 · 마우스 휠 · 두 손가락 핀치 · 키보드 +/- · 0(초기화) */
+const ZOOM = {
+  step: 1.16,                 // 버튼 한 번에 카메라 거리 ×1.16 (확대는 ÷1.16)
+  wheel: 0.00115,             // 마우스 휠 감도 (deltaY 100 ≈ 거리 12% 변화)
+  outMin: 3.2, outMax: 11.0,  // 실외 카메라 거리 제한 (m)
+  inMin: 2.8,                 // 실내 최소 거리 (m) — 아바타 안으로 들어가지 않도록
+  outDefault: 6.6             // 실외 기본 거리 (m)
+};
+const zoomState = { prefTouched: false, pref: null, ctxKey: null, base: ZOOM.outDefault };
 let started = false;
 let currentSheet = null;
 let currentTarget = null;
@@ -75,6 +84,9 @@ let paused = false;
 const keys = new Set();
 const joyVec = { x: 0, y: 0, active: false, id: null };
 const photoData = new Map();     // petId -> dataURL
+const mainPhotoImgs = new Map(); // petId -> HTMLImageElement (메인 사진 — 꾸미기 사진액자 등에 사용)
+const decorExtraImgs = new Map(); // slot -> HTMLImageElement (꾸미기 사진액자용 추가 추억 사진)
+const decorExtraUrls = new Map(); // slot -> dataURL
 const npcReplies = [];           // 이번 세션 루미 답장
 let npcLine = '';
 let npcLineTimer = 0;
@@ -88,26 +100,133 @@ function facingYaw(zone) {
     default: return Math.PI;
   }
 }
+/* 실내(관별) · 실외 카메라 거리 한도 — 실내는 벽 클램프(camClamp)와 함께 운영 */
+function distLimits(hall) {
+  if (hall) return { min: ZOOM.inMin, max: hall.camDistMax || 6.4 };
+  return { min: ZOOM.outMin, max: ZOOM.outMax };
+}
+/* 현재 구역의 기본(100%) 거리 — 실내는 관별 baseDist, 실외는 마지막으로 들어간 정원 구역의 기본 거리 */
+function ctxBaseDist(hall) {
+  if (hall) return hall.baseDist || hall.camDistMax || 6.4;
+  return player.outdoorBase || ZOOM.outDefault;
+}
+function effectiveDist(hall) {
+  const lim = distLimits(hall);
+  return clamp(player.camDist, lim.min, lim.max);
+}
+function zoomPercentFor(hall) {
+  const base = ctxBaseDist(hall);
+  const d = effectiveDist(hall);
+  return Math.max(1, Math.round(base / d * 100));
+}
+/* HUD 줌 UI(＋ / % / −) 갱신 — 실내·실외 어디서든 항상 표시 */
+function syncZoomUi(hall) {
+  const h = hall !== undefined ? hall : (started ? world.hallAt(player.x, player.z) : null);
+  const pct = zoomPercentFor(h);
+  const lv = $('#zoomLevel');
+  if (lv) { lv.textContent = pct + '%'; lv.setAttribute('aria-label', `기본 시점으로 되돌리기 (현재 ${pct}%)`); }
+  const lim = distLimits(h);
+  const d = effectiveDist(h);
+  const zin = $('#zoomIn'), zout = $('#zoomOut');
+  if (zin) zin.classList.toggle('is-limit', d <= lim.min + 0.02);
+  if (zout) zout.classList.toggle('is-limit', d >= lim.max - 0.02);
+  const ctl = $('#zoomCtl');
+  if (ctl) { ctl.dataset.ctx = h ? h.id : 'outdoor'; ctl.dataset.pct = String(pct); }
+}
+/* 구역(실내/실외)이 바뀌면 기본 거리 적용 · 사용자가 맞춘 줌은 최대한 유지 */
+function syncContextDist() {
+  const hall = started ? world.hallAt(player.x, player.z) : null;
+  const lim = distLimits(hall);
+  const base = ctxBaseDist(hall);
+  const key = hall ? hall.id : 'outdoor';
+  zoomState.base = base;
+  let target;
+  if (zoomState.ctxKey !== key) {
+    zoomState.ctxKey = key;
+    target = (zoomState.prefTouched && zoomState.pref != null) ? zoomState.pref : base;
+  } else {
+    target = (zoomState.prefTouched && zoomState.pref != null) ? zoomState.pref : player.camDist;
+  }
+  const next = clamp(target, lim.min, lim.max);
+  if (Math.abs(next - player.camDist) > 0.001) { player.camDist = next; syncZoomUi(hall); }
+  return hall;
+}
+/* 절대 거리(m)로 줌 설정 — 작을수록 확대 */
+function setZoomDist(dist, { silent = false, haptic = true } = {}) {
+  const hall = started ? world.hallAt(player.x, player.z) : null;
+  const lim = distLimits(hall);
+  const before = effectiveDist(hall);
+  const next = clamp(dist, lim.min, lim.max);
+  if (Math.abs(next - before) < 0.005) {
+    if (!silent && next <= lim.min + 0.02) toast('🔍 이미 가장 가까이 확대했어요', 1500);
+    else if (!silent && next >= lim.max - 0.02) toast('🔍 이미 가장 멀리 축소했어요', 1500);
+    syncZoomUi(hall);
+    return false;
+  }
+  player.camDist = next;
+  zoomState.pref = next; zoomState.prefTouched = true;
+  if (haptic) vibrate(5);
+  syncZoomUi(hall);
+  return true;
+}
+/* dir > 0: 확대(가까이) · dir < 0: 축소(멀리) */
+function zoomStep(dir) {
+  const ok = setZoomDist(player.camDist * (dir > 0 ? 1 / ZOOM.step : ZOOM.step));
+  if (ok) chime('click');
+}
+function resetZoom() {
+  const hall = started ? world.hallAt(player.x, player.z) : null;
+  zoomState.prefTouched = false; zoomState.pref = null;
+  const lim = distLimits(hall);
+  player.camDist = clamp(ctxBaseDist(hall), lim.min, lim.max);
+  syncZoomUi(hall);
+  chime('click'); vibrate(6);
+  toast('🔍 기본 시점 거리로 되돌렸어요', 1600);
+}
 function snapCamera() {
+  const hall = world.hallAt(player.x, player.z);
+  const lim = distLimits(hall);
+  player.camDist = clamp(player.camDist, lim.min, lim.max);
+  const dist = player.camDist;
+  const pitch = hall ? Math.min(player.camPitch, hall.camPitchMax || 0.34) : player.camPitch;
   const y = world.heightAt(player.x, player.z);
   const tx = player.x, ty = y + 1.2, tz = player.z;
-  const cp = Math.cos(player.camPitch), sp = Math.sin(player.camPitch);
-  camera.position.set(tx + Math.sin(player.camYaw) * cp * player.camDist, ty + sp * player.camDist, tz + Math.cos(player.camYaw) * cp * player.camDist);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch);
+  let px = tx + Math.sin(player.camYaw) * cp * dist;
+  let py = ty + sp * dist;
+  let pz = tz + Math.cos(player.camYaw) * cp * dist;
+  if (hall && hall.camClamp) {
+    const cc = hall.camClamp;
+    px = clamp(px, cc.x0, cc.x1);
+    pz = clamp(pz, cc.z0, cc.z1);
+    py = Math.min(py, cc.yMax);
+  }
+  camera.position.set(px, py, pz);
   camera.lookAt(tx, ty, tz);
   camSmooth.set(tx, ty, tz);
 }
 const camSmooth = new THREE.Vector3(0, 1.2, 14.8);
-function teleportTo(x, z, yaw, camYaw, camPitch, camDist, snap = true) {
+function teleportTo(x, z, yaw, camYaw, camPitch, camDist, snap = true, opts = {}) {
   player.x = x; player.z = z;
   if (yaw != null) player.yaw = yaw;
   if (camYaw != null) player.camYaw = camYaw;
   if (camPitch != null) player.camPitch = camPitch;
-  if (camDist != null) player.camDist = camDist;
+  const hall = world.hallAt(x, z);
+  zoomState.ctxKey = hall ? hall.id : 'outdoor';
+  if (opts.resetZoom) { zoomState.prefTouched = false; zoomState.pref = null; }
+  if (camDist != null) {
+    if (!hall) player.outdoorBase = camDist;
+    player.camDist = (zoomState.prefTouched && zoomState.pref != null) ? zoomState.pref : camDist;
+  }
+  zoomState.base = ctxBaseDist(hall);
+  const lim = distLimits(hall);
+  player.camDist = clamp(player.camDist, lim.min, lim.max);
   if (guardian) {
     guardian.group.position.set(x, world.heightAt(x, z), z);
     guardian.group.rotation.y = player.yaw;
   }
   if (snap) snapCamera();
+  syncZoomUi(hall);
 }
 
 /* ══════════════ 사운드 ══════════════ */
@@ -225,13 +344,14 @@ function updateLabels() {
     if (!it.always && it.plot && !it.indoor && (it.plot.kind === 'premium' || (it.plot.kind === 'mine' && !it.plot.pet))) maxDist = 11.5;
     if (behind || off || wrongSide || dist > maxDist) { it.el.classList.add('nlabel--hidden'); continue; }
     const lx = (_pv.x * 0.5 + 0.5) * w, ly = (-_pv.y * 0.5 + 0.5) * h;
-    // 라벨 겹침 완화 — 이미 놓인 라벨과 너무 가까우면 잠시 숨김
+    // 라벨 겹침 완화 — 이미 놓인 라벨과 실제 폭·높이가 겹치면 잠시 숨김 (넓은 시야에서도 글자가 겹치지 않게)
+    const hw = ((it.el.offsetWidth || 96) / 2) + 5, hh = 16;
     if (!it.always) {
       let clash = false;
-      for (const q of placed) { if (Math.abs(q.x - lx) < 64 && Math.abs(q.y - ly) < 27) { clash = true; break; } }
+      for (const q of placed) { if (Math.abs(q.x - lx) < q.hw + hw && Math.abs(q.y - ly) < q.hh + hh) { clash = true; break; } }
       if (clash) { it.el.classList.add('nlabel--hidden'); continue; }
     }
-    placed.push({ x: lx, y: ly });
+    placed.push({ x: lx, y: ly, hw, hh });
     it.el.classList.remove('nlabel--hidden');
     it.el.style.left = lx.toFixed(1) + 'px';
     it.el.style.top = ly.toFixed(1) + 'px';
@@ -279,9 +399,65 @@ document.addEventListener('click', (e) => {
   if (closer) { closeSheet(closer.getAttribute('data-close')); }
 });
 
-/* ══════════════ 추모칸(내 아이) 동기화 ══════════════ */
+/* ══════════════ 추모칸(내 아이) 동기화 · 위치(관) · 꾸미기 ══════════════ */
 function myPet(slot) { return state.myPets.find((p) => Number(p.slot) === Number(slot)) || null; }
 function petIdForSlot(slot) { return 'mine-' + slot; }
+
+/* 추모칸 위치(관) — 추모칸은 모든 관·정원에 미러링되지만, 등록·수정한 곳을 기억해 '바로 찾아가기'의 목적지로 쓴다 */
+const PLACES = {
+  hall1: { icon: '🏛', name: '1관 별빛 추모관' },
+  hall2: { icon: '🌿', name: '2관 온실 보타닉관' },
+  hall3: { icon: '🏯', name: '3관 한옥 달빛관' },
+  hall4: { icon: '☁️', name: '4관 구름 갤러리관' },
+  hall5: { icon: '📚', name: '5관 별빛 도서관관' },
+  mygarden: { icon: '🐾', name: '내 아이 추모 정원' }
+};
+function petPlaceId(pet) { return pet && PLACES[pet.placeId] ? pet.placeId : 'hall1'; }
+function placeNameOf(placeId) { return (PLACES[placeId] || PLACES.hall1).name; }
+function placeIconOf(placeId) { return (PLACES[placeId] || PLACES.hall1).icon; }
+function placeIdAtPlayer() {
+  const h = world.hallAt(player.x, player.z);
+  if (h) return h.id;
+  if (player.x > 8.5 && player.z > -9 && player.z < 8) return 'mygarden';
+  return null;
+}
+
+/* 꾸미기 소품 정의 — 꽃 · 간식 · 사진액자 */
+const DECOR_DEFS = {
+  flower: { label: '🌼 꽃', hint: '선반 왼쪽에 놓여요', options: [
+    { id: 'sunflower', emoji: '🌻', label: '해바라기 꽃다발' },
+    { id: 'white', emoji: '🤍', label: '하얀 국화·안개꽃' },
+    { id: 'tulip', emoji: '🌷', label: '파스텔 튤립 꽃병' }
+  ] },
+  snack: { label: '🍪 간식', hint: '앞쪽 가운데에 놓여요', options: [
+    { id: 'bone', emoji: '🦴', label: '뼈다귀 간식 그릇' },
+    { id: 'fish', emoji: '🐟', label: '생선·츄르 한상' },
+    { id: 'cupcake', emoji: '🧁', label: '컵케이크' }
+  ] },
+  frame: { label: '🖼 사진액자', hint: '오른쪽 · 추억 사진 > 메인 사진 > 기본 그림', options: [
+    { id: 'wood', emoji: '🪵', label: '미니 원목 액자' },
+    { id: 'heart', emoji: '💗', label: '하트 액자' },
+    { id: 'star', emoji: '⭐', label: '별 액자' }
+  ] }
+};
+let decorSlot = null;
+function decorFor(slot) {
+  if (!state.decor || typeof state.decor !== 'object') state.decor = {};
+  if (!state.decor[slot]) state.decor[slot] = { flower: null, snack: null, frame: null };
+  const d = state.decor[slot];
+  if (d.flower === undefined) d.flower = null; if (d.snack === undefined) d.snack = null; if (d.frame === undefined) d.frame = null;
+  return d;
+}
+function applyDecorSlot(slot) {
+  const pet = myPet(slot); const id = petIdForSlot(slot);
+  const spec = (state.decor && state.decor[slot]) || null;
+  const pairs = world.pairedById.get(id) || [world.plotsById[id]];
+  for (const d of pairs) {
+    if (!d || !d.setDecor) continue;
+    if (!pet) { d.setDecor(null); continue; }
+    try { d.setDecor(spec, { pet, mainImg: mainPhotoImgs.get(id) || null, extraImg: decorExtraImgs.get(slot) || null }); } catch (e) { /* ignore */ }
+  }
+}
 
 function syncPlots() {
   for (let slot = 0; slot < 3; slot++) {
@@ -297,6 +473,7 @@ function syncPlots() {
         if (url) d.setPhotoDataUrl(url); else d.setPhotoPlaceholder();
       } else { d.pet = null; d.showEmpty(); }
     }
+    applyDecorSlot(slot);
   }
   refreshPlotLabels();
   refreshRemind();
@@ -307,10 +484,19 @@ async function loadSavedPhotos() {
     const url = await loadPhoto(id);
     if (url) {
       photoData.set(id, url);
+      try { mainPhotoImgs.set(id, await loadImage(url)); } catch (e) { /* ignore */ }
       const pairs = world.pairedById.get(id) || [world.plotsById[id]];
       for (const d of pairs) { if (d && d.pet) d.setPhotoDataUrl(url); }
+      applyDecorSlot(pet.slot);
       // 열려 있는 목록이 있으면 갱신
       if (currentSheet === 'petSheet' && petView.mode === 'list') renderPetSheet();
+    }
+  }
+  for (let slot = 0; slot < 3; slot++) {
+    const url = await loadPhoto('decor-' + slot);
+    if (url) {
+      decorExtraUrls.set(slot, url);
+      try { decorExtraImgs.set(slot, await loadImage(url)); applyDecorSlot(slot); } catch (e) { /* ignore */ }
     }
   }
 }
@@ -496,14 +682,20 @@ function renderPetSheet() {
         if (pet.birthday) bits.push('🎂 ' + fmtKo(pet.birthday));
         if (pet.crossed) bits.push('🌈 ' + fmtKo(pet.crossed));
         const quote = (pet.phrase || pet.letter || '').slice(0, 34);
+        const pid = petPlaceId(pet);
         items.push(`
-          <div class="slot-item">
+          <div class="slot-item slot-item--pet">
             ${slotThumbHtml(slot)}
             <div class="slot-info">
               <div class="slot-name">${esc(pet.name)}</div>
               <div class="slot-meta">${bits.join(' · ')}<br>${esc(quote)}${(pet.phrase || pet.letter || '').length > 34 ? '…' : ''}</div>
+              <div class="slot-place">📍 ${placeIconOf(pid)} ${esc(placeNameOf(pid))} · ${esc(pet.name)}</div>
+              <div class="slot-actions">
+                <button type="button" class="slot-btn slot-btn--go" data-goto-slot="${slot}">📍 바로 찾아가기</button>
+                <button type="button" class="slot-btn slot-btn--decor" data-decor-slot="${slot}">🎀 꾸미기</button>
+                <button type="button" class="slot-btn" data-edit-slot="${slot}">✏️ 수정</button>
+              </div>
             </div>
-            <button type="button" class="slot-btn" data-edit-slot="${slot}">수정</button>
           </div>`);
       } else {
         items.push(`
@@ -531,6 +723,8 @@ function renderPetSheet() {
       <div class="slot-list">${items.join('')}</div>
       <p class="sheet-note">사진과 기록은 서버가 아닌 이 기기에만 소중히 저장돼요. (체험용 프로토타입)</p>`;
     body.querySelectorAll('[data-edit-slot]').forEach((b) => b.addEventListener('click', () => openPetForm(Number(b.getAttribute('data-edit-slot')))));
+    body.querySelectorAll('[data-goto-slot]').forEach((b) => b.addEventListener('click', () => gotoPetPlace(Number(b.getAttribute('data-goto-slot')))));
+    body.querySelectorAll('[data-decor-slot]').forEach((b) => b.addEventListener('click', () => openDecorSheet(Number(b.getAttribute('data-decor-slot')))));
     const pb = $('#slotPremiumBtn'); if (pb) pb.addEventListener('click', () => openPremiumSheet());
     return;
   }
@@ -653,39 +847,171 @@ function renderPetSheet() {
     const letter = $('#pfLetter').value.trim().slice(0, 400);
     const phrase = $('#pfPhrase').value.trim().slice(0, 24);
     const id = petIdForSlot(slot);
-    const pet = { id, slot, name: name.slice(0, 12), species: f.species, birthday, crossed, letter, symbol: f.symbol || 'paw', phrase };
+    // 추모칸 위치(관) 기억 — 니치에서 등록/수정했으면 그 관, 아니면 기존 위치/현재 위치/1관
+    const hintPlace = petView.placeHint && PLACES[petView.placeHint] ? petView.placeHint : null;
+    const placeId = hintPlace || (existing && PLACES[existing.placeId] ? existing.placeId : null) || placeIdAtPlayer() || 'hall1';
+    const pet = { id, slot, name: name.slice(0, 12), species: f.species, birthday, crossed, letter, symbol: f.symbol || 'paw', phrase, placeId, updatedAt: Date.now() };
     const others = state.myPets.filter((p) => Number(p.slot) !== Number(slot));
     state.myPets = [...others, pet].sort((a, b) => a.slot - b.slot);
     saveState(state);
     // 사진 상태 즉시 반영 (저장은 뒤이어 비동기로)
     let needSavePhoto = false, needDeletePhoto = false;
     if (f.photoChanged) {
-      if (f.photoRemoved || !f.photoUrl) { photoData.delete(id); needDeletePhoto = true; }
-      else { photoData.set(id, f.photoUrl); needSavePhoto = true; }
+      if (f.photoRemoved || !f.photoUrl) { photoData.delete(id); mainPhotoImgs.delete(id); needDeletePhoto = true; }
+      else {
+        photoData.set(id, f.photoUrl); needSavePhoto = true;
+        try { mainPhotoImgs.set(id, await loadImage(f.photoUrl)); } catch (e) { /* ignore */ }
+      }
     }
     syncPlots();
+    applyDecorSlot(slot);
     if (needSavePhoto) await savePhoto(id, f.photoUrl);
     if (needDeletePhoto) await deletePhoto(id);
     const plot = world.plotsById['mine-' + slot];
+    const placeNm = placeNameOf(placeId);
     petView = { mode: 'list', slot: null, form: null };
     renderPetSheet(); 
     closeSheet('petSheet');
     chime('save'); vibrate(14);
-    toast(`🌈 ${pet.name}의 추모칸이 완성되었어요! 정원에서 만나 보세요.`, 3200);
+    toast(existing ? `🌈 ${pet.name}의 추모칸을 저장했어요 · ${placeNm}` : `🌈 ${pet.name} — ${placeNm} 추모칸에 등록됐어요!`, 3600);
     world.burst('star', new THREE.Vector3(plot.pedestalTop.x, 1.2, plot.pedestalTop.z));
   });
   setTimeout(() => { const n = $('#pfName'); if (n && !existing) n.focus({ preventScroll: true }); }, 120);
 }
-async function openPetForm(slot) {
+async function openPetForm(slot, placeHint = null) {
   const existing = myPet(slot);
   const id = petIdForSlot(slot);
   if (existing && !photoData.has(id)) {
     const url = await loadPhoto(id);
-    if (url) photoData.set(id, url);
+    if (url) {
+      photoData.set(id, url);
+      try { mainPhotoImgs.set(id, await loadImage(url)); } catch (e) { /* ignore */ }
+    }
   }
-  petView = { mode: 'form', slot, form: null };
+  petView = { mode: 'form', slot, form: null, placeHint };
   renderPetSheet();
   openSheet('petSheet');
+}
+
+/* ══════════════ 바로 찾아가기 (기억한 관·자리로 순간 이동) ══════════════ */
+function findPetPlaceHandle(slot, placeId) {
+  const id = petIdForSlot(slot);
+  const pid = PLACES[placeId] ? placeId : 'hall1';
+  if (pid === 'mygarden') return world.plotsById[id] || null;
+  return world.niches.find((n) => n.id === id && n.hallId === pid) || null;
+}
+function gotoPetPlace(slot) {
+  const pet = myPet(slot); if (!pet) return;
+  const pid = petPlaceId(pet);
+  const target = findPetPlaceHandle(slot, pid) || (world.pairedById.get(petIdForSlot(slot)) || []).find(Boolean);
+  if (!target) { toast('추모칸을 찾지 못했어요'); return; }
+  if (currentSheet) closeSheet(currentSheet);
+  autoWalk = null;
+  if (sitState) standUp(true, true);
+  if (guardian) guardian.setCarrying(null);
+  const fx = target.frontSpot.x, fz = target.frontSpot.z;
+  const hall = world.hallAt(fx, fz);
+  const standYaw = target.standYaw != null ? target.standYaw : Math.PI;
+  // 아바타가 사진을 가리지 않도록 추모칸 옆으로 살짝 비켜 서서 정면을 바라본다
+  const tx = Math.cos(standYaw), tz = -Math.sin(standYaw);
+  let px = fx + tx * 1.0, pz = fz + tz * 1.0;
+  if (!world.canStand(px, pz)) { px = fx - tx * 1.0; pz = fz - tz * 1.0; }
+  if (!world.canStand(px, pz)) { px = fx; pz = fz; }
+  const camYaw = standYaw + Math.PI;
+  const camPitch = hall ? 0.1 : 0.24;
+  const camDist = hall ? (hall.id === 'hall1' ? 3.0 : 3.4) : 5.2;
+  const fade = $('#fade');
+  fade.classList.add('is-on');
+  setTimeout(() => {
+    teleportTo(px, pz, standYaw, camYaw, camPitch, camDist, true, { resetZoom: true });
+    setZoneChip(zoneNameAt(px, pz), true);
+    fade.classList.remove('is-on');
+    vibrate(12);
+    toast(`📍 ${pet.name}의 추모칸으로 왔어요 · ${placeNameOf(pid)}`, 2600);
+    chime('click');
+  }, 240);
+}
+
+/* ══════════════ 추모칸 꾸미기 (꽃 · 간식 · 사진액자) ══════════════ */
+function renderDecorSheet() {
+  const slot = decorSlot; const pet = myPet(slot); const body = $('#decorBody');
+  if (!body || !pet) return;
+  const d = decorFor(slot);
+  const pid = petPlaceId(pet);
+  const extraUrl = decorExtraUrls.get(slot) || null;
+  const mainUrl = photoData.get(petIdForSlot(slot)) || null;
+  const sec = (cat) => {
+    const def = DECOR_DEFS[cat];
+    const cur = d[cat] || null;
+    return `
+      <section class="decor-sec">
+        <div class="decor-head"><b>${def.label}</b><span>${esc(def.hint)}</span></div>
+        <div class="decor-opts">
+          ${def.options.map((o) => `<button type="button" class="decor-opt ${cur === o.id ? 'is-on' : ''}" data-decor-cat="${cat}" data-decor-id="${o.id}" aria-pressed="${cur === o.id}"><span class="decor-emoji" aria-hidden="true">${o.emoji}</span><span class="decor-name">${esc(o.label)}</span></button>`).join('')}
+          <button type="button" class="decor-opt decor-opt--none ${cur ? '' : 'is-on'}" data-decor-cat="${cat}" data-decor-id="" aria-pressed="${!cur}"><span class="decor-emoji" aria-hidden="true">🚫</span><span class="decor-name">놓지 않기</span></button>
+        </div>
+        ${cat === 'frame' ? `
+        <div class="decor-photo-row">
+          <div class="decor-photo-prev">${extraUrl ? `<img src="${extraUrl}" alt="추억 사진">` : (mainUrl ? `<img src="${mainUrl}" alt="메인 사진">` : '🐾')}</div>
+          <div class="decor-photo-info">
+            <b>${extraUrl ? '추억 사진 사용 중' : (mainUrl ? '메인 사진 사용 중' : '기본 추억 그림 사용 중')}</b>
+            <span>사진액자에는 추억 사진 → 메인 사진 → 기본 그림 순으로 담겨요.</span>
+            <div class="decor-photo-btns">
+              <button type="button" class="mini-btn" id="decorPhotoBtn">${extraUrl ? '추억 사진 바꾸기' : '추억 사진 넣기'}</button>
+              ${extraUrl ? '<button type="button" class="mini-btn mini-btn--ghost" id="decorPhotoDel">지우기</button>' : ''}
+            </div>
+          </div>
+          <input type="file" id="decorPhotoInput" class="photo-file" accept="image/*" aria-label="추억 사진 파일 선택">
+        </div>` : ''}
+      </section>`;
+  };
+  const curCount = ['flower', 'snack', 'frame'].filter((k) => d[k]).length;
+  body.innerHTML = `
+    <p class="sheet-lead">🎀 <b>${esc(pet.name)}</b>의 추모칸 선반을 꾸며 보세요. 고른 소품은 1~5관 추모칸과 정원 추모칸에 함께 놓이고, 이 기기에 자동 저장돼요.</p>
+    <p class="decor-place">📍 ${placeIconOf(pid)} ${esc(placeNameOf(pid))} · 놓은 소품 ${curCount}/3</p>
+    ${sec('flower')}${sec('snack')}${sec('frame')}
+    <div class="decor-foot">
+      <button type="button" class="mini-btn" id="decorGotoBtn">📍 바로 찾아가기</button>
+      <button type="button" class="primary-btn primary-btn--sm" data-close="decorSheet">다 됐어요</button>
+    </div>
+    <p class="sheet-note">바꾼 내용은 바로 저장돼요. 골라 둔 소품을 다시 누르면 그 소품을 치울 수 있어요.</p>`;
+  body.querySelectorAll('[data-decor-cat]').forEach((b) => b.addEventListener('click', () => {
+    const cat = b.getAttribute('data-decor-cat'), oid = b.getAttribute('data-decor-id') || null;
+    const cur = d[cat];
+    d[cat] = (cur === oid) ? null : oid;
+    saveState(state); applyDecorSlot(slot); renderDecorSheet(); chime('click'); vibrate(6);
+  }));
+  const fileInput = $('#decorPhotoInput'); const pbtn = $('#decorPhotoBtn');
+  if (pbtn && fileInput) pbtn.addEventListener('click', () => fileInput.click());
+  if (fileInput) fileInput.addEventListener('change', async () => {
+    const file = fileInput.files && fileInput.files[0]; if (!file) return;
+    try {
+      const url = await compressPhoto(file, 560, 650);
+      decorExtraUrls.set(slot, url);
+      try { decorExtraImgs.set(slot, await loadImage(url)); } catch (e) { /* ignore */ }
+      await savePhoto('decor-' + slot, url);
+      applyDecorSlot(slot); renderDecorSheet(); chime('save'); vibrate(10);
+      toast('🖼 추억 사진을 사진액자에 담았어요', 2200);
+    } catch (e) { toast('사진을 불러오지 못했어요. 다른 사진으로 다시 시도해 주세요.'); }
+  });
+  const del = $('#decorPhotoDel');
+  if (del) del.addEventListener('click', async () => {
+    decorExtraUrls.delete(slot); decorExtraImgs.delete(slot);
+    await deletePhoto('decor-' + slot);
+    applyDecorSlot(slot); renderDecorSheet();
+    toast('추억 사진을 지웠어요 — 메인 사진 또는 기본 그림이 담겨요', 2200);
+  });
+  const gb = $('#decorGotoBtn');
+  if (gb) gb.addEventListener('click', () => gotoPetPlace(slot));
+}
+function openDecorSheet(slot) {
+  const pet = myPet(slot);
+  if (!pet) { toast('먼저 우리 아이 추모칸을 등록해 주세요 🐾'); return; }
+  decorSlot = Number(slot);
+  decorFor(decorSlot);
+  renderDecorSheet();
+  openSheet('decorSheet');
+  chime('click');
 }
 
 /* ══════════════ 공양 (마음 전하기) ══════════════ */
@@ -721,7 +1047,7 @@ function renderOfferSheet() {
           <span class="offer-price">${o.price.toLocaleString('ko-KR')}원<small>소액 공양 · 체험</small></span>
         </button>`).join('')}
     </div>
-    ${plot.kind === 'mine' ? `<div class="offer-actions"><button type="button" class="mini-btn" id="offerEditBtn">✏️ 사진 · 추모 편지 수정하기</button></div>` : ''}
+    ${plot.kind === 'mine' ? `<div class="offer-actions"><button type="button" class="mini-btn" id="offerEditBtn">✏️ 사진 · 추모 편지 수정하기</button>${plot.pet ? '<button type="button" class="mini-btn" id="offerDecorBtn">🎀 추모칸 꾸미기</button>' : ''}</div>` : ''}
     <p class="sheet-note">프로토타입 체험 — 실제 결제는 이루어지지 않아요. 선택하시면 아이 곁으로 걸어가 마음을 올려요.</p>`;
   $('#offerBody').querySelectorAll('[data-offer]').forEach((b) => b.addEventListener('click', () => {
     const kind = b.getAttribute('data-offer');
@@ -729,7 +1055,9 @@ function renderOfferSheet() {
     startOffering(plot, kind);
   }));
   const eb = $('#offerEditBtn');
-  if (eb) eb.addEventListener('click', () => { closeSheet('offerSheet'); openPetForm(plot.slot); });
+  if (eb) eb.addEventListener('click', () => { closeSheet('offerSheet'); openPetForm(plot.slot, plot.isNiche ? plot.hallId : 'mygarden'); });
+  const db = $('#offerDecorBtn');
+  if (db) db.addEventListener('click', () => { closeSheet('offerSheet'); openDecorSheet(Number(plot.slot)); });
 }
 function startOffering(plot, kind) {
   if (autoWalk || guardian.isBusy() || !plot) return;
@@ -966,7 +1294,7 @@ function triggerPrompt() {
   if (currentTarget.type === 'tree') openWishSheet('wish');
   else {
     const p = currentTarget.plot;
-    if (p.kind === 'mine' && !p.pet) openPetForm(p.slot);
+    if (p.kind === 'mine' && !p.pet) openPetForm(p.slot, p.isNiche ? p.hallId : 'mygarden');
     else if (p.kind === 'premium') openPremiumSheet();
     else openOfferSheet(p);
   }
@@ -1078,27 +1406,61 @@ joyEl.addEventListener('pointerup', endJoy);
 joyEl.addEventListener('pointercancel', endJoy);
 joyEl.addEventListener('lostpointercapture', () => { if (joyVec.id != null) resetJoystick(); });
 
-// 시점 회전 (캔버스 드래그)
+// 시점 회전 (캔버스 한 손가락/마우스 드래그) · 두 손가락 핀치 확대/축소
 let drag = { id: null, x: 0, y: 0 };
+const touches = new Map();      // pointerId -> { x, y } (터치 포인터만)
+let pinch = null;               // { span, dist } 두 손가락 핀치 시작 상태
 canvas.addEventListener('pointerdown', (e) => {
   if (!started || anySheetOpen()) return;
+  if (e.pointerType === 'touch') {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
+    if (touches.size === 1) {
+      drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY;
+    } else if (touches.size === 2) {
+      const pts = Array.from(touches.values());
+      pinch = { span: Math.max(12, Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y)), dist: effectiveDist(world.hallAt(player.x, player.z)) };
+      drag.id = null;   // 핀치 중에는 시점 회전을 멈춤
+    }
+    return;
+  }
   drag.id = e.pointerId; drag.x = e.clientX; drag.y = e.clientY;
   try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* ignore */ }
 });
 canvas.addEventListener('pointermove', (e) => {
-  if (drag.id !== e.pointerId) return;
+  if (e.pointerType === 'touch' && touches.has(e.pointerId)) {
+    touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch && touches.size >= 2) {
+      const pts = Array.from(touches.values());
+      const span = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+      if (span > 8) {
+        // 손가락을 벌리면(span↑) 가까이 확대 · 오므리면 멀리 축소
+        setZoomDist(pinch.dist * (pinch.span / span), { silent: true, haptic: false });
+      }
+      return;
+    }
+    if (drag.id !== e.pointerId) return;
+  } else if (drag.id !== e.pointerId) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   drag.x = e.clientX; drag.y = e.clientY;
   player.camYaw -= dx * 0.0048;
   player.camPitch = clamp(player.camPitch + dy * 0.0032, 0.1, 0.95);
 });
-const endDrag = (e) => { if (drag.id === e.pointerId) drag.id = null; };
+const endDrag = (e) => {
+  if (e.pointerType === 'touch') {
+    touches.delete(e.pointerId);
+    if (touches.size < 2) pinch = null;
+    if (drag.id === e.pointerId) drag.id = null;
+    return;
+  }
+  if (drag.id === e.pointerId) drag.id = null;
+};
 canvas.addEventListener('pointerup', endDrag);
 canvas.addEventListener('pointercancel', endDrag);
 canvas.addEventListener('wheel', (e) => {
-  if (!started) return;
+  if (!started || anySheetOpen()) return;
   e.preventDefault();
-  player.camDist = clamp(player.camDist + e.deltaY * 0.004, 3.8, 9.8);
+  setZoomDist(effectiveDist(world.hallAt(player.x, player.z)) * Math.exp(clamp(e.deltaY, -400, 400) * ZOOM.wheel), { silent: true, haptic: false });
 }, { passive: false });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -1117,6 +1479,12 @@ window.addEventListener('keydown', (e) => {
     if (e.code === 'Enter' && !$('#entryGate').hidden) { e.preventDefault(); $('#entryBtn').click(); }
     return;
   }
+  if (!currentSheet && (e.code === 'Equal' || e.code === 'NumpadAdd' || e.code === 'Minus' || e.code === 'NumpadSubtract')) {
+    e.preventDefault();
+    zoomStep((e.code === 'Equal' || e.code === 'NumpadAdd') ? 1 : -1);
+    return;
+  }
+  if (!currentSheet && e.code === 'Digit0') { e.preventDefault(); resetZoom(); return; }
   if (e.code === 'KeyE' || e.code === 'Enter' || e.code === 'Space') {
     if (currentSheet) return;
     if (currentTarget) { e.preventDefault(); triggerPrompt(); }
@@ -1148,6 +1516,12 @@ function bindHud() {
   $('#prompt').addEventListener('click', triggerPrompt);
   $('#btnSit').addEventListener('click', toggleSit);
   syncSitBtn();
+  // 줌(확대/축소) — 실내·실외 항상 표시되는 HUD 버튼
+  const zin = $('#zoomIn'), zout = $('#zoomOut'), zlv = $('#zoomLevel');
+  if (zin) zin.addEventListener('click', () => zoomStep(1));
+  if (zout) zout.addEventListener('click', () => zoomStep(-1));
+  if (zlv) zlv.addEventListener('click', () => resetZoom());
+  syncZoomUi();
   // 하단 메뉴
   $('#btnZone').addEventListener('click', () => { chime('click'); renderZoneList(); openSheet('zoneSheet'); });
   $('#btnPet').addEventListener('click', () => { chime('click'); openPetSheet('list'); });
@@ -1253,10 +1627,19 @@ function enterGarden() {
 /* ══════════════ 메인 루프 ══════════════ */
 let clockTime = 0, lastT = 0;
 const _camTarget = new THREE.Vector3();
+/* 세로(portrait) 화면에서는 가로 시야가 좁아져 양옆 추모칸이 잘리므로 세로 FOV를 키워 보정 */
+const FOV_BASE = 52, FOV_PORTRAIT = 68, FOV_REF_ASPECT = 1.15, FOV_MIN_ASPECT = 0.45;
+function fovForAspect(aspect) {
+  if (aspect >= FOV_REF_ASPECT) return FOV_BASE;
+  const t = clamp((FOV_REF_ASPECT - aspect) / (FOV_REF_ASPECT - FOV_MIN_ASPECT), 0, 1);
+  return Math.round((FOV_BASE + (FOV_PORTRAIT - FOV_BASE) * t) * 10) / 10;
+}
 function resize() {
   const w = window.innerWidth, h = window.innerHeight;
   renderer.setSize(w, h, false);
-  camera.aspect = w / h; camera.updateProjectionMatrix();
+  camera.aspect = w / h;
+  camera.fov = fovForAspect(camera.aspect);
+  camera.updateProjectionMatrix();
   const fxScale = canvas.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   world.setFxScale(fxScale);
 }
@@ -1271,10 +1654,10 @@ function updateCamera(dt) {
   }
   const y = world.heightAt(player.x, player.z);
   const tx = player.x, ty = y + (sitState ? 0.92 : 1.2), tz = player.z;
-  const hall = started ? world.hallAt(player.x, player.z) : null;
+  const hall = syncContextDist();   // 관/실외 전환 시 기본 거리·줌 유지 처리
   const inside = !!hall;
   const pitch = inside ? Math.min(player.camPitch, hall.camPitchMax || 0.34) : player.camPitch;
-  const dist = inside ? Math.min(player.camDist, hall.camDistMax || 5.2) : player.camDist;
+  const dist = effectiveDist(hall);
   const cp = Math.cos(pitch), sp = Math.sin(pitch);
   let desX = tx + Math.sin(player.camYaw) * cp * dist;
   let desY = ty + sp * dist;
@@ -1392,11 +1775,13 @@ window.__rb = {
   state: () => ({
     ready: window.__rb.ready, started, x: +player.x.toFixed(2), z: +player.z.toFixed(2), yaw: +player.yaw.toFixed(2),
     camYaw: +player.camYaw.toFixed(2), camPitch: +player.camPitch.toFixed(2), camDist: +player.camDist.toFixed(2),
+    zoomPct: zoomPercentFor(started ? world.hallAt(player.x, player.z) : null), zoomPref: zoomState.prefTouched, fov: +camera.fov.toFixed(1),
     zone: zoneChipName, timeMode: state.timeMode, sheet: currentSheet, prompt: currentPrompt.text, promptVisible: !$('#prompt').hidden,
     sitting: !!sitState, sitLabel: sitState ? sitState.label : null, sitSpot: sitState ? [sitState.x, sitState.z] : null,
     sitMode: sitState ? (sitState.sitMode || 'chair') : null, seatH: sitState ? sitState.seatH : null, sitTrans: !!sitTrans,
     target: currentTarget ? (currentTarget.type === 'tree' ? 'tree' : currentTarget.plot.id) : null,
-    myPets: state.myPets.map((p) => ({ slot: p.slot, name: p.name, species: p.species, hasPhoto: photoData.has(petIdForSlot(p.slot)) })),
+    myPets: state.myPets.map((p) => ({ slot: p.slot, name: p.name, species: p.species, hasPhoto: photoData.has(petIdForSlot(p.slot)), hasMainImg: mainPhotoImgs.has(petIdForSlot(p.slot)), placeId: petPlaceId(p), decor: (state.decor || {})[p.slot] || null })),
+    decorExtra: [0, 1, 2].map((s) => decorExtraImgs.has(s)),
     wishes: state.wishes.length, notes: state.notes.length, npcLine: npcLine,
     guardianAction: guardian ? guardian.getAction() : null, autoWalk: !!autoWalk,
     plots: world.plots.map((p) => ({ id: p.id, kind: p.kind, hasPet: !!p.pet, offerings: p.offerings.length, hasPhoto: !!(p.pet && photoData.has(p.id)) })),
@@ -1405,15 +1790,31 @@ window.__rb = {
     remind: $('#remindText') ? $('#remindText').textContent : '',
     photoCount: photoData.size
   }),
-  teleport: (x, z, yaw, camYaw, camPitch, camDist) => { teleportTo(x, z, yaw, camYaw, camPitch, camDist, true); },
+  teleport: (x, z, yaw, camYaw, camPitch, camDist) => { teleportTo(x, z, yaw, camYaw, camPitch, camDist, true, { resetZoom: true }); },
   camPose: (px, py, pz, tx, ty, tz) => { camOverride = px == null ? null : { pos: [px, py, pz], look: [tx, ty, tz] }; },
-  setCam: (yaw, pitch, dist) => { if (yaw != null) player.camYaw = yaw; if (pitch != null) player.camPitch = pitch; if (dist != null) player.camDist = dist; snapCamera(); },
+  setCam: (yaw, pitch, dist) => { if (yaw != null) player.camYaw = yaw; if (pitch != null) player.camPitch = pitch; if (dist != null) { player.camDist = dist; zoomState.prefTouched = false; zoomState.pref = null; } snapCamera(); },
+  zoom: () => ({ camDist: +player.camDist.toFixed(2), pct: zoomPercentFor(started ? world.hallAt(player.x, player.z) : null), pref: zoomState.prefTouched ? +zoomState.pref.toFixed(2) : null, base: +zoomState.base.toFixed(2), fov: +camera.fov.toFixed(1), ctx: zoomState.ctxKey }),
+  zoomIn: (n = 1) => { for (let i = 0; i < n; i++) zoomStep(1); return window.__rb.zoom(); },
+  zoomOut: (n = 1) => { for (let i = 0; i < n; i++) zoomStep(-1); return window.__rb.zoom(); },
+  zoomReset: () => { resetZoom(); return window.__rb.zoom(); },
+  fov: () => +camera.fov.toFixed(1),
+  camera: () => ({ x: +camera.position.x.toFixed(2), y: +camera.position.y.toFixed(2), z: +camera.position.z.toFixed(2), fov: +camera.fov.toFixed(1) }),
   setTime: (mode, instant = true) => { if (instant) { state.timeMode = mode; world.setTime(mode, true); } else world.setTime(mode, false); },
   setYaw: (yaw) => { player.yaw = yaw; if (guardian) guardian.group.rotation.y = yaw; },
   pause: (v) => { paused = !!v; },
   renderOnce: () => { world.update(0.016, clockTime); updateLabels(); renderer.render(world.scene, camera); },
   ctxLost: () => renderer.getContext().isContextLost(),
   hideAvatar: (h) => { if (guardian) guardian.group.visible = !h; },
+  gotoPetPlace: (slot) => { gotoPetPlace(slot); },
+  openDecorSheet: (slot) => { openDecorSheet(slot); },
+  petInfo: (slot) => {
+    const id = petIdForSlot(slot); const pairs = world.pairedById.get(id) || [];
+    return pairs.map((d) => ({
+      id: d.id, hall: d.isNiche ? (d.hallId || 'hall1') : 'outdoor', hasPet: !!d.pet, hasPhotoImg: !!d._photoImg,
+      decorCount: d._decorCount || 0, hasDecorFrame: !!d._decorFrame, haloBase: d.haloRec ? d.haloRec.base : null,
+      photoCv: d.photoCv ? [d.photoCv.width, d.photoCv.height] : null
+    }));
+  },
   gotoZone: (id) => { const z = ZONES.find((q) => q.id === id); if (z) gotoZone(z); },
   snap: () => { snapCamera(); },
   world,

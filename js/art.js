@@ -1,5 +1,5 @@
 /* ============================================================
-   별빛 무지개다리 — 캔버스 아트 (v1.1.1)
+   별빛 무지개다리 — 캔버스 아트 (v1.1.2)
    추모 액자(무지개 + 데이지) · 원목 위패/명패 · 안내판 · 게시판
    외부 이미지 없이 절차적으로 그려 오프라인에서도 바로 보인다.
    ============================================================ */
@@ -361,6 +361,147 @@ export function drawPetPortrait(canvas, pet, photoImg = null, size = 540) {
 
 export function drawFramePlaceholder(canvas) {
   return drawPetPortrait(canvas, { name: '우리 아이', species: 'dog', phrase: '우리 아이의 사진을 기다려요' }, null);
+}
+
+/* ── v1.1.2 추모칸 메인 사진 카드: 큰 사진 + 상단 이름 띠 (등록된 추모칸 전용) ── */
+export function drawNichePhoto(canvas, pet, photoImg = null) {
+  const W = 540, H = 630;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#fff8ee'); g.addColorStop(1, '#ffe9dc');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // 상단 이름 띠 (잘 보이는 명패 역할)
+  ctx.save();
+  roundRect(ctx, 0, 0, W, 112, 0); ctx.clip();
+  const hg = ctx.createLinearGradient(0, 0, W, 112);
+  hg.addColorStop(0, '#ffe2c2'); hg.addColorStop(0.5, '#ffd4c2'); hg.addColorStop(1, '#ffdfd0');
+  ctx.fillStyle = hg; ctx.fillRect(0, 0, W, 112);
+  ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(0, 0, W, 6);
+  ctx.restore();
+  const name = (pet && pet.name) || '우리 아이';
+  const sym = (pet && pet.symbol) || 'paw';
+  const symCol = '#9a5f3c';
+  drawSymbol(ctx, sym, 54, 58, 34, symCol);
+  drawSymbol(ctx, sym, W - 54, 58, 34, symCol);
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillStyle = '#6d3f26';
+  let fs = name.length > 6 ? 52 : name.length > 4 ? 60 : 68;
+  ctx.font = `800 ${fs}px ${FONT}`;
+  while (fs > 34 && ctx.measureText(name).width > W - 130) { fs -= 3; ctx.font = `800 ${fs}px ${FONT}`; }
+  ctx.fillText(name, W / 2, 58, W - 130);
+  // 사진 창 (크고 선명하게 — 카드의 73% 차지)
+  const wx = 22, wy = 120, ww = 496, wh = 460, wr = 26;
+  ctx.save();
+  roundRect(ctx, wx, wy, ww, wh, wr); ctx.clip();
+  if (photoImg) {
+    const sw = photoImg.naturalWidth || photoImg.width, sh = photoImg.naturalHeight || photoImg.height;
+    const scale = Math.max(ww / sw, wh / sh);
+    const dw = sw * scale, dh = sh * scale;
+    ctx.drawImage(photoImg, wx + (ww - dw) / 2, wy + (wh - dh) * 0.42, dw, dh);
+  } else {
+    // 사진이 아직 없을 때: 이름 + 발자국/하트가 가득한 대표 썸네일
+    const bg = ctx.createLinearGradient(0, wy, 0, wy + wh);
+    bg.addColorStop(0, '#fff3e4'); bg.addColorStop(0.6, '#ffe8e2'); bg.addColorStop(1, '#ffe0ec');
+    ctx.fillStyle = bg; ctx.fillRect(wx, wy, ww, wh);
+    RAINBOW.forEach((c, i) => {
+      ctx.strokeStyle = c; ctx.lineWidth = 22; ctx.beginPath(); ctx.arc(wx + ww / 2, wy + wh - 10, 236 - i * 22, Math.PI, Math.PI * 2); ctx.stroke();
+    });
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    for (const [x, y, r] of [[wx + 62, wy + wh - 104, 34], [wx + 104, wy + wh - 120, 40], [wx + ww - 66, wy + wh - 108, 34], [wx + ww - 108, wy + wh - 124, 42]]) { ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
+    const fur = pet && pet.fur != null ? pet.fur : 0xf6e2c2;
+    const furDark = pet && pet.furDark != null ? pet.furDark : mixHex(fur, 0x6b4a3a, 0.25);
+    const furCss = hexCss(fur), furDarkCss = hexCss(furDark), lightCss = hexCss(mixHex(fur, 0xffffff, 0.55)), accentCss = hexCss(pet && pet.accent != null ? pet.accent : 0xffb3a0);
+    ctx.save();
+    ctx.translate(wx + ww / 2, wy + wh * 0.66); ctx.scale(0.86, 0.86);
+    ctx.fillStyle = 'rgba(150,110,130,0.14)'; ctx.beginPath(); ctx.ellipse(0, 262, 190, 30, 0, 0, Math.PI * 2); ctx.fill();
+    const species = (pet && pet.species) || 'dog';
+    if (species === 'cat') drawCat(ctx, furCss, furDarkCss, lightCss, accentCss);
+    else if (species === 'small') drawSmall(ctx, furCss, furDarkCss, lightCss, accentCss);
+    else drawDog(ctx, furCss, furDarkCss, lightCss, accentCss);
+    ctx.restore();
+    drawHeartShape(ctx, wx + 66, wy + 70, 22, 'rgba(255,140,160,0.75)');
+    drawHeartShape(ctx, wx + ww - 66, wy + 74, 22, 'rgba(255,140,160,0.75)');
+  }
+  ctx.restore();
+  // 사진 창 테두리
+  ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 8; roundRect(ctx, wx + 4, wy + 4, ww - 8, wh - 8, wr - 4); ctx.stroke();
+  ctx.strokeStyle = 'rgba(214,150,110,0.55)'; ctx.lineWidth = 3; roundRect(ctx, wx - 1, wy - 1, ww + 2, wh + 2, wr + 2); ctx.stroke();
+  // 하단 띠: 짧은 한마디 또는 잔디·데이지
+  const bandY = 590;
+  ctx.save(); roundRect(ctx, 0, bandY, W, H - bandY, 0); ctx.clip();
+  const bg2 = ctx.createLinearGradient(0, bandY, 0, H); bg2.addColorStop(0, '#ffe4d6'); bg2.addColorStop(1, '#ffd6dc');
+  ctx.fillStyle = bg2; ctx.fillRect(0, bandY, W, H - bandY); ctx.restore();
+  const phrase = ((pet && pet.phrase) || '').trim();
+  ctx.fillStyle = '#8a5240'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.font = `700 25px ${FONT}`;
+  ctx.fillText(phrase || '영원히 내 곁에 남아줄래', W / 2, bandY + (H - bandY) / 2, W - 70);
+  drawHeartShape(ctx, 30, bandY + 20, 9, 'rgba(240,140,160,0.8)');
+  drawHeartShape(ctx, W - 30, bandY + 20, 9, 'rgba(240,140,160,0.8)');
+  return canvas;
+}
+
+/* ── v1.1.2 추모칸 가로 이름 명패 (사진 아래 앞쪽에 세우는 작은 원목 패) ── */
+export function drawNameTag(canvas, pet) {
+  const W = 440, H = 150;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, W, H);
+  const g = ctx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#fdf0da'); g.addColorStop(0.5, '#f5dfbe'); g.addColorStop(1, '#e8caa0');
+  roundRect(ctx, 4, 4, W - 8, H - 8, 30); ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = 'rgba(150,108,66,0.55)'; ctx.lineWidth = 5; roundRect(ctx, 8, 8, W - 16, H - 16, 26); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = 2; roundRect(ctx, 15, 15, W - 30, H - 30, 20); ctx.stroke();
+  const ink = '#6d452c';
+  drawSymbol(ctx, (pet && pet.symbol) || 'paw', 58, H / 2, 34, '#8a5c38');
+  const name = (pet && pet.name) || '우리 아이';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = ink;
+  let fs = 66;
+  ctx.font = `800 ${fs}px ${FONT}`;
+  while (fs > 34 && ctx.measureText(name).width > W - 170) { fs -= 3; ctx.font = `800 ${fs}px ${FONT}`; }
+  ctx.fillText(name, W / 2 + 24, H / 2 - 6);
+  drawHeartShape(ctx, W - 46, H / 2, 13, 'rgba(210,140,110,0.8)');
+  return canvas;
+}
+
+/* ── v1.1.2 꾸미기용 미니 사진액자 그림 (추억 사진 > 메인 사진 > 기본 추억 그림) ── */
+export function drawDecorPhoto(canvas, pet, photoImg = null, style = 'wood') {
+  const W = 260, H = 300;
+  canvas.width = W; canvas.height = H;
+  const ctx = canvas.getContext('2d');
+  const edge = { wood: '#c98f58', heart: '#ff9fb8', star: '#ffc94d' }[style] || '#c98f58';
+  const bg = { wood: '#fff3e2', heart: '#ffe9f0', star: '#fff7d9' }[style] || '#fff3e2';
+  ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+  const wx = 14, wy = 14, ww = W - 28, wh = H - 28, wr = 18;
+  ctx.save(); roundRect(ctx, wx, wy, ww, wh, wr); ctx.clip();
+  if (photoImg) {
+    const sw = photoImg.naturalWidth || photoImg.width, sh = photoImg.naturalHeight || photoImg.height;
+    const scale = Math.max(ww / sw, wh / sh);
+    const dw = sw * scale, dh = sh * scale;
+    ctx.drawImage(photoImg, wx + (ww - dw) / 2, wy + (wh - dh) * 0.42, dw, dh);
+  } else {
+    const bg2 = ctx.createLinearGradient(0, wy, 0, wy + wh);
+    bg2.addColorStop(0, '#fff6e8'); bg2.addColorStop(1, '#ffe3ec');
+    ctx.fillStyle = bg2; ctx.fillRect(wx, wy, ww, wh);
+    RAINBOW.forEach((c, i) => { ctx.strokeStyle = c; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(W / 2, wy + wh - 8, 104 - i * 10, Math.PI, Math.PI * 2); ctx.stroke(); });
+    const fur = pet && pet.fur != null ? pet.fur : 0xf6e2c2;
+    const furDark = pet && pet.furDark != null ? pet.furDark : mixHex(fur, 0x6b4a3a, 0.25);
+    const furCss = hexCss(fur), furDarkCss = hexCss(furDark), lightCss = hexCss(mixHex(fur, 0xffffff, 0.55)), accentCss = hexCss(pet && pet.accent != null ? pet.accent : 0xffb3a0);
+    ctx.save(); ctx.translate(W / 2, wy + wh * 0.64); ctx.scale(0.36, 0.36);
+    const species = (pet && pet.species) || 'dog';
+    if (species === 'cat') drawCat(ctx, furCss, furDarkCss, lightCss, accentCss);
+    else if (species === 'small') drawSmall(ctx, furCss, furDarkCss, lightCss, accentCss);
+    else drawDog(ctx, furCss, furDarkCss, lightCss, accentCss);
+    ctx.restore();
+    drawHeartShape(ctx, W / 2, wy + 34, 12, 'rgba(255,140,160,0.8)');
+    ctx.fillStyle = '#8a5240'; ctx.font = `800 22px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText((pet && pet.name) || '우리 아이', W / 2, H - 36, W - 40);
+  }
+  ctx.restore();
+  ctx.strokeStyle = edge; ctx.lineWidth = 10; roundRect(ctx, 9, 9, W - 18, H - 18, 20); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 3; roundRect(ctx, 15, 15, W - 30, H - 30, 15); ctx.stroke();
+  return canvas;
 }
 
 export function drawPhotoIntoCtx(ctx, img, W, H) {

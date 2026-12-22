@@ -1,5 +1,5 @@
 /* ============================================================
-   별빛 무지개다리 — 3D 추모 정원 월드 (v1.1.1)
+   별빛 무지개다리 — 3D 추모 정원 월드 (v1.1.2)
    무지개다리 · 별빛 연못 · 기억의 나무 광장 · 내/샘플 추모 정원
    별빛 추모관 5개관 (1관 + 2관 온실 · 3관 한옥 · 4관 갤러리 · 5관 도서관)
    ============================================================ */
@@ -10,10 +10,11 @@ import {
 } from './fx.js';
 import {
   drawPetPortrait, drawFramePlaceholder, drawPlaque, drawSignBoard, drawNotesBoard, drawWelcomeSign, drawHallSign, drawGuideBoard, drawGalleryArt, drawPhotoIntoCtx,
-  drawMiniCard, drawUrnPlate, roundRect, wrapText, hexCss
+  drawMiniCard, drawUrnPlate, roundRect, wrapText, hexCss, drawNichePhoto, drawNameTag
 } from './art.js';
 import { createProp, makeGlowSprite } from './props.js';
 import { buildNewHalls } from './halls.js';
+import { createDecorItem } from './decor.js';
 import { SAMPLE_PETS, WISH_COLORS, HALL_GUIDE } from './data.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -134,13 +135,15 @@ const LAMP_POS = [
   [-11.0, -48.3], [11.0, -48.3]
 ];
 
-/* 별빛 추모관 5개관 메타 (1관은 기존 그대로, 2~5관은 신규 대형 추모관 — 5관이 가장 크고 웅장한 시그니처) */
+/* 별빛 추모관 5개관 메타 (1관은 기존 그대로, 2~5관은 신규 대형 추모관 — 5관이 가장 크고 웅장한 시그니처)
+   v1.1.2: baseDist(기본 카메라 거리·100%) 추가 · camDistMax(최대 축소 거리)를 넓혀 추모칸을 더 넓게 볼 수 있게 함
+   — 실내 카메라는 camClamp(벽 안쪽 여유)로 항상 관 안에 머물러 벽을 뚫지 않음 */
 const HALL_META = [
-  { id: 'hall1', label: '1관', cx: 0, halfW: 5.0, zS: -27.05, zN: -41.05, H: 3.95, camPitchMax: 0.34, camDistMax: 5.2 },
-  { id: 'hall2', label: '2관', cx: -24, halfW: 7.0, zS: -25.6, zN: -43.6, H: 5.0, camPitchMax: 0.4, camDistMax: 6.0 },
-  { id: 'hall3', label: '3관', cx: 24, halfW: 7.0, zS: -25.6, zN: -43.6, H: 4.2, camPitchMax: 0.4, camDistMax: 5.8 },
-  { id: 'hall4', label: '4관', cx: -13.5, halfW: 8.0, zS: -51.8, zN: -70.8, H: 6.6, camPitchMax: 0.44, camDistMax: 6.8 },
-  { id: 'hall5', label: '5관', cx: 13.5, halfW: 9.5, zS: -51.8, zN: -75.8, H: 8.4, camPitchMax: 0.46, camDistMax: 7.6 }
+  { id: 'hall1', label: '1관', cx: 0, halfW: 5.0, zS: -27.05, zN: -41.05, H: 3.95, camPitchMax: 0.34, camDistMax: 6.2, baseDist: 4.9 },
+  { id: 'hall2', label: '2관', cx: -24, halfW: 7.0, zS: -25.6, zN: -43.6, H: 5.0, camPitchMax: 0.4, camDistMax: 7.2, baseDist: 6.4 },
+  { id: 'hall3', label: '3관', cx: 24, halfW: 7.0, zS: -25.6, zN: -43.6, H: 4.2, camPitchMax: 0.4, camDistMax: 7.0, baseDist: 6.4 },
+  { id: 'hall4', label: '4관', cx: -13.5, halfW: 8.0, zS: -51.8, zN: -70.8, H: 6.6, camPitchMax: 0.44, camDistMax: 7.6, baseDist: 6.8 },
+  { id: 'hall5', label: '5관', cx: 13.5, halfW: 9.5, zS: -51.8, zN: -75.8, H: 8.4, camPitchMax: 0.46, camDistMax: 8.6, baseDist: 7.4 }
 ];
 const hallBox = (h) => ({ x0: h.cx - h.halfW - 0.05, x1: h.cx + h.halfW + 0.05, z0: h.zN - 0.05, z1: h.zS + 0.12 });
 HALL_META.forEach((h) => { h.camClamp = { x0: h.cx - h.halfW + 0.55, x1: h.cx + h.halfW - 0.55, z0: h.zN + 0.42, z1: h.zS - 0.42, yMax: h.H - 0.45 }; });
@@ -171,7 +174,7 @@ export function createWorld({ renderer }) {
   const anim = [];         // update callbacks (dt, time)
 
   const regGlow = (sp, base) => { glows.push({ mat: sp.material, base }); return sp; };
-  const regIndoorGlow = (sp, base) => { indoorGlows.push({ mat: sp.material, base }); return sp };
+  const regIndoorGlow = (sp, base) => { const rec = { mat: sp.material, base }; indoorGlows.push(rec); return rec; };
   const regLantern = (mat, base) => { lanternMats.push({ mat, base }); return mat; };
   const addCollider = (x, z, r) => colliders.push({ x, z, r });
   const isInsideHall = (x, z) => HALL_META.some((h) => { const b = hallBox(h); return x > b.x0 && x < b.x1 && z > b.z0 && z < b.z1; });
@@ -873,6 +876,8 @@ export function createWorld({ renderer }) {
     const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd76a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
     const ring = new THREE.Mesh(new THREE.RingGeometry(1.72, 1.86, 48), ringMat);
     ring.rotation.x = -Math.PI / 2; ring.position.y = 0.06; ring.renderOrder = 4; group.add(ring);
+    // ── v1.1.2 꾸미기 소품 그룹 (꽃 · 사진액자 · 간식) ──
+    const decorG = new THREE.Group(); group.add(decorG);
 
     // 충돌
     addCollider(def.x, def.z, 1.62);
@@ -889,7 +894,7 @@ export function createWorld({ renderer }) {
       photoCv, photoTex, plaqueCv, plaqueTex, signCv, signTex,
       offerings: [], ringMat, active: false, frame, sign, signBack, photo, photoMat, starSp, pedPool,
       burstPos: new THREE.Vector3(def.x + dx * 1.35, 1.0, def.z + dz * 1.35),
-      _photoImg: null,
+      _photoImg: null, _decorFrame: null, _decorExtraImg: null,
       setActive(v) { this.active = v; },
       showEmpty() {
         this.pet = null;
@@ -911,11 +916,13 @@ export function createWorld({ renderer }) {
         this._photoImg = img;
         if (this.pet) drawPetPortrait(photoCv, this.pet, img, 432);
         photoTex.needsUpdate = true;
+        if (this._decorFrame && this._decorFrame.userData.setPhoto) this._decorFrame.userData.setPhoto(this._decorExtraImg || img);
       },
       setPhotoPlaceholder() {
         this._photoImg = null;
         if (this.pet) drawPetPortrait(photoCv, this.pet, null, 432);
         photoTex.needsUpdate = true;
+        if (this._decorFrame && this._decorFrame.userData.setPhoto) this._decorFrame.userData.setPhoto(this._decorExtraImg || null);
       },
       setPhotoDataUrl(dataUrl) {
         return new Promise((resolve) => {
@@ -943,7 +950,31 @@ export function createWorld({ renderer }) {
         }
         return prop;
       },
-      removeAllOfferings() { this.offerings.forEach((o) => scene.remove(o)); this.offerings = []; }
+      removeAllOfferings() { this.offerings.forEach((o) => scene.remove(o)); this.offerings = []; },
+      setDecor(spec, opts = {}) {
+        while (decorG.children.length) {
+          const c = decorG.children.pop();
+          c.traverse((q) => { if (q.isMesh) { if (q.geometry && q.geometry.dispose) q.geometry.dispose(); if (q.material) { if (q.material.map && q.material.map.isCanvasTexture) q.material.map.dispose(); if (q.material.dispose) q.material.dispose(); } } });
+        }
+        this._decorFrame = null;
+        if (!this.pet || !spec) { this._decorExtraImg = null; return; }
+        this._decorExtraImg = opts.extraImg || null;
+        const frameImg = opts.extraImg || opts.mainImg || this._photoImg || null;
+        const slots = {
+          flower: { x: -0.62, y: 0.28, z: 0.7, ry: 0.3, sc: 0.85 },
+          frame: { x: 0.58, y: 0.28, z: 0.88, ry: -0.25, sc: 0.85 },
+          snack: { x: 0.0, y: 0.28, z: 0.95, ry: 0, sc: 0.85 }
+        };
+        for (const [cat, id] of [['flower', spec.flower], ['frame', spec.frame], ['snack', spec.snack]]) {
+          if (!id) continue;
+          let item; try { item = createDecorItem(cat, id, { pet: this.pet, photoImg: cat === 'frame' ? frameImg : null, low: true, frameStyle: id }); } catch (e) { continue; }
+          const sl = slots[cat]; item.position.set(sl.x, sl.y, sl.z); item.rotation.y = sl.ry; item.scale.setScalar(sl.sc); decorG.add(item);
+          if (cat === 'frame') this._decorFrame = item;
+        }
+        this._decorCount = decorG.children.length;
+      },
+      clearDecor() { this.setDecor(null); },
+      refreshDecorPhoto(mainImg, extraImg) { if (this._decorFrame && this._decorFrame.userData.setPhoto) { this._decorExtraImg = extraImg || null; this._decorFrame.userData.setPhoto(extraImg || mainImg || this._photoImg || null); } }
     };
     plots.push(handle); plotsById[def.id] = handle;
     return handle;
@@ -1217,40 +1248,70 @@ export function createWorld({ renderer }) {
     return g;
   }
 
+  /* v1.1.2 1관 하우스형 등록 추모칸 레이아웃 (개구부: x ±0.405, 밑 0.045, 옆벽 상단 0.565, 지붕 꼭대기 0.875) */
+  const H1_LAYOUT = { w: 0.455, h: 0.53, cy: 0.345, tag: { w: 0.32, h: 0.109, cy: 0.155, z: 0.225 }, innerHalf: 0.405, sc: 0.58, slotX: 0.315, decorSideY: 0.048, decorSideZ: 0.23, decorCenterY: 0.002, decorCenterZ: 0.36 };
+
+  function clearDecorGroup(decorG, owner) {
+    while (decorG.children.length) {
+      const c = decorG.children.pop();
+      c.traverse((q) => {
+        if (q.isMesh) {
+          if (q.geometry && q.geometry.dispose) q.geometry.dispose();
+          if (q.material) { if (q.material.map && q.material.map.isCanvasTexture) q.material.map.dispose(); if (q.material.dispose) q.material.dispose(); }
+        }
+      });
+    }
+    if (owner) { owner._decorFrame = null; owner._decorExtraImg = null; owner._decorCount = 0; }
+  }
+  function makeNicheDecorGroup(parent) {
+    const decorG = new THREE.Group(); parent.add(decorG); return decorG;
+  }
+  function placeNicheDecor(decorG, owner, spec, opts, slots) {
+    clearDecorGroup(decorG, owner);
+    if (!owner.pet || !spec) return;
+    owner._decorExtraImg = opts.extraImg || null;
+    const frameImg = opts.extraImg || opts.mainImg || owner._photoImg || null;
+    for (const [cat, id] of [['flower', spec.flower], ['frame', spec.frame], ['snack', spec.snack]]) {
+      if (!id) continue;
+      const sl = slots[cat]; if (!sl) continue;
+      let item;
+      try { item = createDecorItem(cat, id, { pet: owner.pet, photoImg: cat === 'frame' ? frameImg : null, low: true, frameStyle: id }); } catch (e) { continue; }
+      item.position.set(sl.x, sl.y, sl.z); item.rotation.y = sl.ry; item.scale.setScalar(sl.sc || 1);
+      decorG.add(item);
+      if (cat === 'frame') owner._decorFrame = item;
+    }
+    owner._decorCount = decorG.children.length;
+  }
+
   function makeLinkedNiche(side, zc, shelfY, link) {
     const g = buildNicheBase(side, zc, shelfY);
     const petG = new THREE.Group(); g.add(petG); petG.visible = false;
-    // 받침 선반 (액자 · 위패 · 유골함이 올라가는 단)
-    const ledgeMat = new THREE.MeshStandardMaterial({ color: 0xd9b27c, roughness: 0.75, emissive: 0x9a7448, emissiveIntensity: 0.09 });
-    const ledge = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.12, 0.26), ledgeMat); ledge.position.set(0.02, 0.06, 0.17); petG.add(ledge);
-    // 미니 추모 액자 (무지개 + 데이지) — 받침 선반(윗면 0.12) 위에 온전히 올라가도록 세로 위치 보정
-    const fr = new THREE.Group(); fr.position.set(-0.17, 0.286, 0.14); fr.rotation.x = -0.08; petG.add(fr);
-    fr.add(new THREE.Mesh(new THREE.BoxGeometry(0.27, 0.32, 0.026), frameWoodMat));
+    const L = H1_LAYOUT;
+    // ── v1.1.2 큰 메인 사진 카드 (상단 이름 띠 + 꽉 찬 사진) ──
+    const fr = new THREE.Group(); fr.position.set(0, L.cy, 0.17); fr.rotation.x = -0.05; petG.add(fr);
+    const frameMatN = new THREE.MeshStandardMaterial({ color: 0xffe6b8, roughness: 0.45, emissive: 0xffc46a, emissiveIntensity: 0.42, metalness: 0.15 });
+    fr.add(new THREE.Mesh(new THREE.BoxGeometry(L.w + 0.05, L.h + 0.05, 0.028), frameMatN));
     const photoCv = photoCanvasFor();
     const photoTex = new THREE.CanvasTexture(photoCv); photoTex.colorSpace = THREE.SRGBColorSpace; photoTex.anisotropy = 4;
-    const photoMat = new THREE.MeshStandardMaterial({ map: photoTex, roughness: 0.85, emissive: 0xffffff, emissiveMap: photoTex, emissiveIntensity: 0.24 });
-    const photo = new THREE.Mesh(new THREE.PlaneGeometry(0.225, 0.263), photoMat); photo.position.set(0, 0.008, 0.016); fr.add(photo);
-    // 원목 위패 — 받침 선반 위(밑면 0.12)에 올라가도록
-    const plaqueCv = document.createElement('canvas');
-    const plaqueTex = new THREE.CanvasTexture(plaqueCv); plaqueTex.colorSpace = THREE.SRGBColorSpace; plaqueTex.anisotropy = 4;
-    const plaqueMat = new THREE.MeshStandardMaterial({ map: plaqueTex, transparent: true, alphaTest: 0.08, roughness: 0.85, emissive: 0xffffff, emissiveMap: plaqueTex, emissiveIntensity: 0.2 });
-    const plq = new THREE.Group(); plq.position.set(0.08, 0.125, 0.19); plq.rotation.x = -0.14; petG.add(plq);
-    const plqBack = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.235, 0.016), frameWoodMat); plqBack.position.set(0, 0.115, -0.008); plq.add(plqBack);
-    const plqMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.14, 0.187), plaqueMat); plqMesh.position.set(0, 0.115, 0.004); plq.add(plqMesh);
-    // 유골함 + 금색 명판 — 받침 선반 위(밑면 0.12)에 올라가도록
-    const urn = new THREE.Group(); urn.position.set(0.31, 0.12, 0.15); petG.add(urn);
-    const ub = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.125, 0.105), urnBodyMat); ub.position.y = 0.0625; urn.add(ub);
-    const ul = new THREE.Mesh(new THREE.BoxGeometry(0.165, 0.026, 0.12), urnLidMat); ul.position.y = 0.14; urn.add(ul);
-    const plateCv = document.createElement('canvas');
-    const plateTex = new THREE.CanvasTexture(plateCv); plateTex.colorSpace = THREE.SRGBColorSpace;
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.095, 0.056), new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.35, metalness: 0.4, emissive: 0xffffff, emissiveMap: plateTex, emissiveIntensity: 0.25 }));
-    plate.position.set(0, 0.066, 0.056); urn.add(plate);
+    const photoMat = new THREE.MeshStandardMaterial({ map: photoTex, roughness: 0.6, emissive: 0xffffff, emissiveMap: photoTex, emissiveIntensity: 0.18 });
+    const photo = new THREE.Mesh(new THREE.PlaneGeometry(L.w, L.h), photoMat); photo.position.set(0, 0, 0.0155); fr.add(photo);
+    // 가로 이름 명패
+    const tagCv = document.createElement('canvas');
+    const tagTex = new THREE.CanvasTexture(tagCv); tagTex.colorSpace = THREE.SRGBColorSpace; tagTex.anisotropy = 4;
+    const tagMat = new THREE.MeshStandardMaterial({ map: tagTex, transparent: true, alphaTest: 0.05, roughness: 0.7, emissive: 0xffffff, emissiveMap: tagTex, emissiveIntensity: 0.24 });
+    const tag = new THREE.Mesh(new THREE.PlaneGeometry(L.tag.w, L.tag.h), tagMat);
+    tag.position.set(0, L.tag.cy, L.tag.z); tag.rotation.x = -0.1; petG.add(tag);
+    const tagBack = new THREE.Mesh(new THREE.BoxGeometry(L.tag.w * 0.98, L.tag.h * 0.94, 0.012), frameWoodMat); tagBack.position.set(0, L.tag.cy, L.tag.z - 0.008); tagBack.rotation.x = -0.1; petG.add(tagBack);
     // 빈 자리 / 잠금 표지
     const signCv = document.createElement('canvas');
     const signTex = new THREE.CanvasTexture(signCv); signTex.colorSpace = THREE.SRGBColorSpace; signTex.anisotropy = 4;
     const signMat = new THREE.MeshStandardMaterial({ map: signTex, roughness: 0.9, emissive: 0xffffff, emissiveMap: signTex, emissiveIntensity: 0.22 });
     const sign = new THREE.Mesh(new THREE.PlaneGeometry(0.62, 0.29), signMat); sign.position.set(0, 0.47, 0.13); g.add(sign);
-    const sp = makeGlowSprite(glowTex, 0xffdfae, 0.62, 0); sp.position.set(0, 0.55, 0.3); g.add(sp); regIndoorGlow(sp, 0.17);
+    // 등록 추모칸 전용 따뜻한 스포트라이트 글로우 (빈 칸일 때는 은은하게)
+    const halo = makeGlowSprite(glowTex, 0xffd88a, Math.max(L.w, L.h) * 2.9, 0); halo.position.set(0, L.cy, 0.06); g.add(halo);
+    const haloRec = regIndoorGlow(halo, 0.14);
+    // 꾸미기 소품 그룹 (꽃 · 사진액자 · 간식)
+    const decorG = makeNicheDecorGroup(g);
 
     const handle = {
       isNiche: true, id: link.id, kind: link.kind, slot: link.slot, side, zc, shelfY, group: g, pet: null,
@@ -1258,10 +1319,12 @@ export function createWorld({ renderer }) {
       pedestalTop: new THREE.Vector3(side * 4.62, shelfY + 0.5, zc),
       burstPos: new THREE.Vector3(side * 4.58, shelfY + 0.45, zc),
       anchor: new THREE.Vector3(side * 4.6, shelfY + 1.05, zc),
-      offerings: [], petG, sign, signCv, signTex, photoCv, photoTex, plaqueCv, plaqueTex, plateCv, plateTex, _photoImg: null,
+      offerings: [], petG, sign, signCv, signTex, photoCv, photoTex, tagCv, tagTex, halo, haloRec, layout: L, _photoImg: null, _decorFrame: null, _decorExtraImg: null,
       setActive() {},
       showEmpty() {
         this.pet = null; petG.visible = false; sign.visible = true;
+        haloRec.base = 0.14;
+        clearDecorGroup(decorG, this);
         drawSignBoard(signCv, link.kind === 'premium'
           ? { title: '💎 프리미엄 추모칸', sub: '프리미엄 추모관에서 열려요', accent: '#e6c26a' }
           : { title: '＋ 우리 아이 추모칸', sub: '다가가서 우리 아이를 등록해 보세요', accent: '#f0a896' }, 448);
@@ -1269,13 +1332,30 @@ export function createWorld({ renderer }) {
       },
       applyPet(pet) {
         this.pet = pet; petG.visible = true; sign.visible = false;
-        drawPlaque(plaqueCv, pet, 260); plaqueTex.needsUpdate = true;
-        drawPetPortrait(photoCv, pet, this._photoImg || null, 324); photoTex.needsUpdate = true;
-        drawUrnPlate(plateCv, pet.name); plateTex.needsUpdate = true;
+        haloRec.base = 0.56;
+        drawNameTag(tagCv, pet); tagTex.needsUpdate = true;
+        drawNichePhoto(photoCv, pet, this._photoImg || null); photoTex.needsUpdate = true;
       },
-      setPhotoFromImage(img) { this._photoImg = img; if (this.pet) drawPetPortrait(photoCv, this.pet, img, 324); photoTex.needsUpdate = true; },
-      setPhotoPlaceholder() { this._photoImg = null; if (this.pet) drawPetPortrait(photoCv, this.pet, null, 324); photoTex.needsUpdate = true; },
+      setPhotoFromImage(img) {
+        this._photoImg = img;
+        if (this.pet) drawNichePhoto(photoCv, this.pet, img); photoTex.needsUpdate = true;
+        if (this._decorFrame && this._decorFrame.userData.setPhoto) this._decorFrame.userData.setPhoto(this._decorExtraImg || img);
+      },
+      setPhotoPlaceholder() {
+        this._photoImg = null;
+        if (this.pet) drawNichePhoto(photoCv, this.pet, null); photoTex.needsUpdate = true;
+        if (this._decorFrame && this._decorFrame.userData.setPhoto) this._decorFrame.userData.setPhoto(this._decorExtraImg || null);
+      },
       setPhotoDataUrl(url) { return new Promise((resolve) => { const img = new Image(); img.onload = () => { this.setPhotoFromImage(img); resolve(true); }; img.onerror = () => { this.setPhotoPlaceholder(); resolve(false); }; img.src = url; }); },
+      setDecor(spec, opts = {}) {
+        placeNicheDecor(decorG, this, spec, opts, {
+          flower: { x: -L.slotX, y: L.decorSideY, z: L.decorSideZ, ry: 0.28, sc: L.sc },
+          frame: { x: L.slotX, y: L.decorSideY, z: L.decorSideZ, ry: -0.28, sc: L.sc },
+          snack: { x: 0, y: L.decorCenterY, z: L.decorCenterZ, ry: 0, sc: L.sc }
+        });
+      },
+      clearDecor() { clearDecorGroup(decorG, this); },
+      refreshDecorPhoto(mainImg, extraImg) { if (this._decorFrame && this._decorFrame.userData.setPhoto) { this._decorExtraImg = extraImg || null; this._decorFrame.userData.setPhoto(extraImg || mainImg || this._photoImg || null); } },
       addOffering(kind) {
         const k = ({ flower: 'daisy', snack: 'foodbowl', toy: 'bone' }[kind]) || kind;
         const prop = createProp(kind, { glowTex, low: true });
@@ -1296,7 +1376,6 @@ export function createWorld({ renderer }) {
     if (link.pet) handle.applyPet(link.pet); else handle.showEmpty();
     return handle;
   }
-
   function makeGenericNiche(side, zc, shelfY, idx) {
     const g = buildNicheBase(side, zc, shelfY);
     const v = idx % 4;
@@ -1364,10 +1443,17 @@ export function createWorld({ renderer }) {
       const x0 = xc - w / 2, x1 = xc + w / 2, y0 = cy - hh / 2, y1 = cy + hh / 2;
       return { bottom: +(y0 - H1.bottom).toFixed(4), side: +(H1.halfW - Math.max(Math.abs(x0), Math.abs(x1))).toFixed(4), topSide: +(H1.sideTop - y1).toFixed(4) };
     };
+    const h1Photo = rect(0, +(H1_LAYOUT.w + 0.05).toFixed(3), +(H1_LAYOUT.h + 0.05).toFixed(3), H1_LAYOUT.cy);
+    h1Photo.roof = +(0.875 - 0.7654 * ((H1_LAYOUT.w + 0.05) / 2) - (H1_LAYOUT.cy + (H1_LAYOUT.h + 0.05) / 2)).toFixed(4);
+    delete h1Photo.topSide;   // 하우스형은 옆벽 상단(0.565) 위로 지붕 삼각형이 열려 있어 지붕 여유(roof)로 검사
     hallGroup.userData.nicheAudit = {
       hall: 'hall1', shape: 'house',
       card: rect(-0.16, 0.225, 0.273, 0.2125),
-      linked: { photo: rect(-0.17, 0.27, 0.32, 0.286), plaque: rect(0.08, 0.175, 0.235, 0.24), urn: rect(0.24, 0.165, 0.153, 0.1965) }
+      linked: {
+        photo: { w: H1_LAYOUT.w, h: H1_LAYOUT.h, cy: H1_LAYOUT.cy, ...h1Photo },
+        tag: { w: H1_LAYOUT.tag.w, h: H1_LAYOUT.tag.h, cy: H1_LAYOUT.tag.cy, ...rect(0, H1_LAYOUT.tag.w, H1_LAYOUT.tag.h, H1_LAYOUT.tag.cy) },
+        decor: { scale: H1_LAYOUT.sc, slotX: H1_LAYOUT.slotX }
+      }
     };
   }
   // ── 별빛 추모관 2~5관 (테마별 대형 추모관) ──

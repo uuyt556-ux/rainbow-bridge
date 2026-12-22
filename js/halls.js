@@ -1,14 +1,16 @@
 /* ============================================================
-   별빛 무지개다리 — 별빛 추모관 2~5관 (v1.1.1)
+   별빛 무지개다리 — 별빛 추모관 2~5관 (v1.1.2)
    2관 온실 보타닉관 · 3관 한옥 달빛관 · 4관 구름 갤러리관 · 5관 별빛 도서관관
    각 관은 1관보다 크고, 인테리어·색감·가구·조명·소품 테마가 뚜렷하게 다르다.
    5관 별빛 도서관관은 1~5관 중 가장 크고 웅장한 대표(시그니처) 추모관.
    ============================================================ */
 import * as THREE from '../vendor/three.module.min.js';
 import {
-  drawPlaque, drawPetPortrait, drawSignBoard, drawHallSign, drawGalleryArt, drawUrnPlate
+  drawPlaque, drawPetPortrait, drawSignBoard, drawHallSign, drawGalleryArt, drawUrnPlate,
+  drawNichePhoto, drawNameTag
 } from './art.js';
 import { makeGlowSprite, createProp } from './props.js';
+import { createDecorItem } from './decor.js';
 
 const TAU = Math.PI * 2;
 
@@ -430,17 +432,54 @@ function buildNichesForHall(h, g, api, o) {
       return { bottom: +(y0 - ft).toFixed(4), top: +(top - y1).toFixed(4), side: +(innerW / 2 - Math.max(Math.abs(x0), Math.abs(x1))).toFixed(4) };
     };
     const ls = o.linkedScale || 1.25;
+    const L = themedLinkedLayout(o);
     g.userData.nicheAudit = {
       hall: h.id, shape: isArch ? 'arch' : 'rect', frameThick: ft, nicheW: o.nicheW, nicheH: o.nicheH,
       card: { w: o.cardW, h: o.cardH, cy: o.cardY, ...evalRect(0, o.cardW, o.cardH, o.cardY) },
       linked: {
-        photo: evalRect(-0.17 * ls, 0.30 * ls, 0.36 * ls, 0.306 * ls),
-        plaque: evalRect(0.08 * ls, 0.19 * ls, 0.25 * ls, 0.245 * ls),
-        urn: evalRect(0.31 * ls, 0.18 * ls, 0.164 * ls, 0.207 * ls)
+        photo: { w: L.w, h: L.h, cy: L.cy, ...evalRect(0, +(L.w + 0.05).toFixed(3), +(L.h + 0.05).toFixed(3), L.cy) },
+        photoInner: { w: L.w, h: L.h, ...evalRect(0, L.w, L.h, L.cy) },
+        tag: { w: L.tag.w, h: L.tag.h, cy: L.tag.cy, ...evalRect(0, L.tag.w, L.tag.h, L.tag.cy) },
+        decor: { scale: L.sc, slotX: L.slotX }
       }
     };
   }
   return gens.length + linked.length;
+}
+
+/* ── v1.1.2 등록 추모칸 레이아웃: 개구부 안에 큰 메인 사진 액자가 들어가도록 자동 맞춤 ── */
+function fitLinkedPhoto(o) {
+  const ft = o.frameThick != null ? o.frameThick : 0.085;
+  const isArch = o.nicheShape === 'arch';
+  const innerHalf = o.nicheW / 2 - ft;
+  const bottom = ft;
+  const margin = 0.045;
+  const aspect = 540 / 630;   // drawNichePhoto 카드 비율 (가로/세로)
+  const r2 = innerHalf, spring = o.nicheH - o.nicheW / 2;
+  let h = Math.max(0.2, o.nicheH - 2 * ft - 2 * margin);
+  let best = null;
+  for (let i = 0; i < 220 && h > 0.2; i++, h -= 0.003) {
+    const w = h * aspect;
+    const y0 = bottom + margin, y1 = y0 + h;
+    if (w / 2 > innerHalf - margin + 1e-9) continue;
+    if (isArch) { const dy = Math.max(0, y1 - spring); if (Math.hypot(w / 2, dy) > r2 - margin + 1e-9) continue; }
+    else if (y1 > o.nicheH - ft - margin + 1e-9) continue;
+    best = { w: +w.toFixed(3), h: +h.toFixed(3), y0: +y0.toFixed(3), y1: +y1.toFixed(3), cy: +((y0 + y1) / 2).toFixed(3), innerHalf, ft };
+    break;
+  }
+  return best || { w: 0.4, h: 0.47, y0: bottom + margin, y1: bottom + margin + 0.47, cy: bottom + margin + 0.235, innerHalf, ft };
+}
+function themedLinkedLayout(o) {
+  const lay = fitLinkedPhoto(o);
+  const ft = lay.ft, bottom = ft;
+  // 가로 이름 명패 (사진 앞 아래쪽) — 개구부 안
+  const tagW = Math.min(0.34, Math.max(0.2, lay.w * 0.82)), tagH = tagW * (150 / 440);
+  const tag = { w: +tagW.toFixed(3), h: +tagH.toFixed(3), cy: +(bottom + 0.012 + tagH / 2).toFixed(3), z: 0.175 };
+  // 꾸미기 슬롯: 꽃(왼쪽) · 사진액자(오른쪽) · 간식(가운데 앞, 낮게)
+  const slotW = 0.24;
+  const sc = Math.max(0.55, Math.min(1.12, (lay.innerHalf - lay.w / 2 - 0.02) / 0.30));
+  const slotX = +(lay.innerHalf - 0.02 - (slotW * sc) / 2).toFixed(3);
+  return { ...lay, tag, sc: +sc.toFixed(2), slotX, decorBaseY: -0.006, decorSideZ: 0.16, decorCenterZ: 0.24 };
 }
 
 /* ── 테마형 링크 추모칸 (무료 3 + 프리미엄 1 — 실외 추모칸·1관과 미러링) ── */
@@ -455,33 +494,26 @@ function makeThemedLinkedNiche(h, g, api, o, def) {
   g.add(ng);
   const m = o.linkedMats;
   const addBox = (parent, w, hh, d, mat, x, y, z) => { const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, hh, d), mat); mesh.position.set(x, y, z); parent.add(mesh); return mesh; };
-  if (o.frameGeo) { const fr = new THREE.Mesh(o.frameGeo, o.frameMat); ng.add(fr); }
+  if (o.frameGeo) { const fr0 = new THREE.Mesh(o.frameGeo, o.frameMat); ng.add(fr0); }
   if (o.backGeo) { const bp = new THREE.Mesh(o.backGeo, o.linkedBackMat || o.backMat || (o.backMats && o.backMats[0])); bp.position.set(0, 0, 0.012); ng.add(bp); }
   const petG = new THREE.Group(); ng.add(petG); petG.visible = false;
-  // 받침 선반
-  const ledge = addBox(petG, 0.9 * s, 0.12 * s, 0.3 * s, m.ledge, 0.02 * s, 0.06 * s, 0.18 * s);
-  // 미니 추모 액자 — 받침 선반 윗면(0.12*s)에 닿도록 세로 위치 보정 (기존에는 선반 아래로 절반 잠겨 문구가 가려졌다)
-  const fr = new THREE.Group(); fr.position.set(-0.17 * s, 0.306 * s, 0.15 * s); fr.rotation.x = -0.08; petG.add(fr);
-  fr.add(new THREE.Mesh(new THREE.BoxGeometry(0.3 * s, 0.36 * s, 0.028 * s), m.frame));
-  const photoCv = makeCanvas(300, 350);
+  const lay = themedLinkedLayout(o);
+
+  // ── v1.1.2 큰 메인 사진 카드 (상단 이름 띠 + 꽉 찬 사진) — 개구부 안에 맞춤 ──
+  const fr = new THREE.Group(); fr.position.set(0, lay.cy, 0.145); fr.rotation.x = -0.04; petG.add(fr);
+  const frameMatN = new THREE.MeshStandardMaterial({ color: 0xffe6b8, roughness: 0.45, emissive: 0xffc46a, emissiveIntensity: 0.42, metalness: 0.15 });
+  fr.add(new THREE.Mesh(new THREE.BoxGeometry(lay.w + 0.05, lay.h + 0.05, 0.03), frameMatN));
+  const photoCv = makeCanvas(540, 630);
   const photoTex = canvasTex(photoCv, 4);
-  const photoMat = new THREE.MeshStandardMaterial({ map: photoTex, roughness: 0.85, emissive: 0xffffff, emissiveMap: photoTex, emissiveIntensity: 0.26 });
-  const photo = new THREE.Mesh(new THREE.PlaneGeometry(0.25 * s, 0.295 * s), photoMat); photo.position.set(0, 0.008, 0.017); fr.add(photo);
-  // 원목 위패
-  const plaqueCv = makeCanvas(280, 320);
-  const plaqueTex = canvasTex(plaqueCv, 4);
-  const plaqueMat = new THREE.MeshStandardMaterial({ map: plaqueTex, transparent: true, alphaTest: 0.08, roughness: 0.85, emissive: 0xffffff, emissiveMap: plaqueTex, emissiveIntensity: 0.22 });
-  const plq = new THREE.Group(); plq.position.set(0.08 * s, 0.125 * s, 0.2 * s); plq.rotation.x = -0.14; petG.add(plq);
-  addBox(plq, 0.19 * s, 0.25 * s, 0.016 * s, m.frame, 0, 0.12 * s, -0.008 * s);
-  const plqMesh = new THREE.Mesh(new THREE.PlaneGeometry(0.155 * s, 0.205 * s), plaqueMat); plqMesh.position.set(0, 0.12 * s, 0.006 * s); plq.add(plqMesh);
-  // 유골함 + 금색 명판
-  const urn = new THREE.Group(); urn.position.set(0.31 * s, 0.125 * s, 0.16 * s); petG.add(urn);
-  addBox(urn, 0.16 * s, 0.135 * s, 0.115 * s, m.urn, 0, 0.0675 * s, 0);
-  addBox(urn, 0.18 * s, 0.028 * s, 0.13 * s, m.urnLid, 0, 0.15 * s, 0);
-  const plateCv = makeCanvas(300, 180);
-  const plateTex = canvasTex(plateCv, 4);
-  const plate = new THREE.Mesh(new THREE.PlaneGeometry(0.1 * s, 0.06 * s), new THREE.MeshStandardMaterial({ map: plateTex, roughness: 0.35, metalness: 0.4, emissive: 0xffffff, emissiveMap: plateTex, emissiveIntensity: 0.28 }));
-  plate.position.set(0, 0.07 * s, 0.0605 * s); urn.add(plate);
+  const photoMat = new THREE.MeshStandardMaterial({ map: photoTex, roughness: 0.6, emissive: 0xffffff, emissiveMap: photoTex, emissiveIntensity: 0.18 });
+  const photo = new THREE.Mesh(new THREE.PlaneGeometry(lay.w, lay.h), photoMat); photo.position.set(0, 0, 0.0165); fr.add(photo);
+  // 가로 이름 명패 (사진 앞 아래쪽에 세우는 원목 패)
+  const tagCv = makeCanvas(440, 150);
+  const tagTex = canvasTex(tagCv, 4);
+  const tagMat = new THREE.MeshStandardMaterial({ map: tagTex, transparent: true, alphaTest: 0.05, roughness: 0.7, emissive: 0xffffff, emissiveMap: tagTex, emissiveIntensity: 0.24 });
+  const tag = new THREE.Mesh(new THREE.PlaneGeometry(lay.tag.w, lay.tag.h), tagMat);
+  tag.position.set(0, lay.tag.cy, lay.tag.z); tag.rotation.x = -0.1; petG.add(tag);
+  const tagBack = new THREE.Mesh(new THREE.BoxGeometry(lay.tag.w * 0.98, lay.tag.h * 0.94, 0.012), m.frame); tagBack.position.set(0, lay.tag.cy, lay.tag.z - 0.008); tagBack.rotation.x = -0.1; petG.add(tagBack);
   // 빈 자리 / 잠금 표지
   const signCv = makeCanvas(448, 210);
   const signTex = canvasTex(signCv, 4);
@@ -489,9 +521,29 @@ function makeThemedLinkedNiche(h, g, api, o, def) {
   const signW = o.nicheW * 0.64, signH = signW * 0.469;
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(signW, signH), signMat);
   sign.position.set(0, o.nicheH * 0.46, (o.frameDepth || 0.12) + 0.02); ng.add(sign);
+  // 등록 추모칸 전용 따뜻한 스포트라이트 글로우 (빈 칸일 때는 은은하게)
+  const halo = makeGlowSprite(api.glowTex, 0xffd88a, Math.max(lay.w, lay.h) * 2.9, 0);
+  halo.position.set(0, lay.cy, 0.04); ng.add(halo);
+  const haloRec = api.regIndoorGlow(halo, 0.14);
+  // 꾸미기 소품 그룹 (꽃 · 사진액자 · 간식)
+  const decorG = new THREE.Group(); ng.add(decorG);
+  let decorFrameItem = null;
 
   const worldX = (lx) => h.cx + def.side * lx;
   const wz = h.zS + def.z;
+  const clearDecor = (h0) => {
+    while (decorG.children.length) {
+      const c = decorG.children.pop();
+      c.traverse((q) => {
+        if (q.isMesh) {
+          if (q.geometry && q.geometry.dispose) q.geometry.dispose();
+          if (q.material) { if (q.material.map && q.material.map.isCanvasTexture) q.material.map.dispose(); if (q.material.dispose) q.material.dispose(); }
+        }
+      });
+    }
+    decorFrameItem = null;
+    if (h0) { h0._decorExtraImg = null; h0._decorCount = 0; h0._decorFrame = null; }
+  };
   const handle = {
     isNiche: true, hallId: h.id, id: def.id, kind: def.kind, slot: def.slot, side: def.side, zc: wz, shelfY: def.y, group: ng, pet: null,
     frontSpot: { x: worldX(halfW - 1.55), z: wz },
@@ -499,10 +551,12 @@ function makeThemedLinkedNiche(h, g, api, o, def) {
     pedestalTop: new THREE.Vector3(worldX(frameAbs - 0.36 * s), def.y + 0.55, wz),
     burstPos: new THREE.Vector3(worldX(frameAbs - 0.42 * s), def.y + 0.5, wz),
     anchor: new THREE.Vector3(worldX(frameAbs - 0.3 * s), def.y + 1.05, wz),
-    offerings: [], petG, sign, signCv, signTex, photoCv, photoTex, plaqueCv, plaqueTex, plateCv, plateTex, _photoImg: null,
+    offerings: [], petG, sign, signCv, signTex, photoCv, photoTex, tagCv, tagTex, halo, haloRec, layout: lay, _photoImg: null, _decorExtraImg: null,
     setActive() {},
     showEmpty() {
       this.pet = null; petG.visible = false; sign.visible = true;
+      haloRec.base = 0.14;
+      clearDecor(this);
       drawSignBoard(signCv, def.kind === 'premium'
         ? { title: '💎 프리미엄 추모칸', sub: '프리미엄 추모관에서 열려요', accent: '#e6c26a' }
         : { title: '＋ 우리 아이 추모칸', sub: '다가가서 우리 아이를 등록해 보세요', accent: '#f0a896' }, 448);
@@ -510,13 +564,43 @@ function makeThemedLinkedNiche(h, g, api, o, def) {
     },
     applyPet(pet) {
       this.pet = pet; petG.visible = true; sign.visible = false;
-      drawPlaque(plaqueCv, pet, 300); plaqueTex.needsUpdate = true;
-      drawPetPortrait(photoCv, pet, this._photoImg || null, 324); photoTex.needsUpdate = true;
-      drawUrnPlate(plateCv, pet.name); plateTex.needsUpdate = true;
+      haloRec.base = 0.56;
+      drawNameTag(tagCv, pet); tagTex.needsUpdate = true;
+      drawNichePhoto(photoCv, pet, this._photoImg || null); photoTex.needsUpdate = true;
     },
-    setPhotoFromImage(img) { this._photoImg = img; if (this.pet) drawPetPortrait(photoCv, this.pet, img, 324); photoTex.needsUpdate = true; },
-    setPhotoPlaceholder() { this._photoImg = null; if (this.pet) drawPetPortrait(photoCv, this.pet, null, 324); photoTex.needsUpdate = true; },
+    setPhotoFromImage(img) {
+      this._photoImg = img;
+      if (this.pet) drawNichePhoto(photoCv, this.pet, img); photoTex.needsUpdate = true;
+      if (decorFrameItem) decorFrameItem.userData.setPhoto(this._decorExtraImg || img);
+    },
+    setPhotoPlaceholder() {
+      this._photoImg = null;
+      if (this.pet) drawNichePhoto(photoCv, this.pet, null); photoTex.needsUpdate = true;
+      if (decorFrameItem) decorFrameItem.userData.setPhoto(this._decorExtraImg || null);
+    },
     setPhotoDataUrl(url) { return new Promise((resolve) => { const img = new Image(); img.onload = () => { this.setPhotoFromImage(img); resolve(true); }; img.onerror = () => { this.setPhotoPlaceholder(); resolve(false); }; img.src = url; }); },
+    /* 꾸미기: spec = { flower, snack, frame } — 추모칸 선반 슬롯에 소품을 놓는다 (저장은 main.js state.decor) */
+    setDecor(spec, opts = {}) {
+      clearDecor(this);
+      if (!this.pet || !spec) return;
+      this._decorExtraImg = opts.extraImg || null;
+      const frameImg = opts.extraImg || opts.mainImg || this._photoImg || null;
+      const place = (cat, id, x, z, rotY) => {
+        if (!id) return;
+        let item;
+        try { item = createDecorItem(cat, id, { pet: this.pet, photoImg: cat === 'frame' ? frameImg : null, low: true, frameStyle: id }); } catch (e) { return; }
+        item.position.set(x, lay.decorBaseY, z); item.rotation.y = rotY;
+        decorG.add(item);
+        if (cat === 'frame') decorFrameItem = item;
+      };
+      place('flower', spec.flower, -lay.slotX, lay.decorSideZ, 0.28);
+      place('frame', spec.frame, lay.slotX, lay.decorSideZ, -0.28);
+      place('snack', spec.snack, 0, lay.decorCenterZ, 0);
+      this._decorCount = decorG.children.length;
+      this._decorFrame = decorFrameItem;
+    },
+    clearDecor() { clearDecor(this); this._decorCount = 0; },
+    refreshDecorPhoto(mainImg, extraImg) { if (decorFrameItem && decorFrameItem.userData.setPhoto) { this._decorExtraImg = extraImg || null; decorFrameItem.userData.setPhoto(extraImg || mainImg || this._photoImg || null); } },
     addOffering(kind) {
       const k = ({ flower: 'daisy', snack: 'foodbowl', toy: 'bone' }[kind]) || kind;
       const prop = createProp(kind, { glowTex: api.glowTex, low: true });

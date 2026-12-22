@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="별빛 무지개다리">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="./styles.css?v=1.1.1">
+<link rel="stylesheet" href="./styles.css?v=1.1.2">
 </head>
 <body>
 <div id="app" class="app">
@@ -128,6 +128,13 @@
 
     <button type="button" id="btnSit" class="sit-btn" aria-pressed="false" aria-label="앉아있기 / 일어서기"><span class="sit-ico" aria-hidden="true">🪑</span><span id="sitLabel">앉아있기</span></button>
 
+    <!-- v1.1.2 줌(확대/축소) — 실내·실외 항상 표시 · 가운데 %를 누르면 기본 거리로 -->
+    <div id="zoomCtl" class="zoom-ctl" role="group" aria-label="화면 확대 / 축소">
+      <button type="button" id="zoomIn" class="zoom-btn" aria-label="확대" title="확대" aria-controls="scene">+</button>
+      <button type="button" id="zoomLevel" class="zoom-level" aria-label="기본 시점으로 되돌리기" title="눌러서 기본 거리로">100%</button>
+      <button type="button" id="zoomOut" class="zoom-btn" aria-label="축소" title="축소" aria-controls="scene">−</button>
+    </div>
+
     <div class="action-bar" role="group" aria-label="정원 메뉴">
       <button type="button" id="btnZone" class="act-btn"><span class="act-ico" aria-hidden="true">🧭</span><span class="act-label">구역 이동</span></button>
       <button type="button" id="btnPet" class="act-btn"><span class="act-ico" aria-hidden="true">🐾</span><span class="act-label">내 추모칸</span></button>
@@ -160,6 +167,18 @@
         <button type="button" class="sheet-close" data-close="petSheet" aria-label="닫기">✕</button>
       </div>
       <div id="petSheetBody" class="sheet-body"></div>
+    </div>
+  </section>
+
+  <!-- ───────── 추모칸 꾸미기 (v1.1.2) ───────── -->
+  <section id="decorSheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="추모칸 꾸미기">
+    <div class="sheet-bg" data-close="decorSheet"></div>
+    <div class="sheet-card">
+      <div class="sheet-head">
+        <h2 class="sheet-title">🎀 추모칸 꾸미기</h2>
+        <button type="button" class="sheet-close" data-close="decorSheet" aria-label="닫기">✕</button>
+      </div>
+      <div id="decorBody" class="sheet-body"></div>
     </div>
   </section>
 
@@ -231,9 +250,11 @@
         <ul class="help-list">
           <li><b>🚶 걷기</b> 왼쪽 조이스틱 · 컴퓨터는 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 방향키</li>
           <li><b>🔄 둘러보기</b> 화면을 좌우로 드래그 (컴퓨터는 마우스 드래그 · 휠로 확대/축소)</li>
+          <li><b>🔍 확대 / 축소</b> 두 손가락으로 벌리거나 오므리기 · 오른쪽 <kbd>+</kbd> <kbd>−</kbd> 버튼 · 컴퓨터는 휠 또는 <kbd>+</kbd> <kbd>−</kbd> 키. 가운데 <b>%</b> 버튼(또는 <kbd>0</kbd>)을 누르면 기본 거리로 돌아와요. 실내 추모관과 실외 정원 어디서든 조절할 수 있어요</li>
           <li><b>💐 마음 전하기</b> 추모칸 앞에 다가가면 아래에 버튼이 나타나요 (<kbd>E</kbd> / <kbd>Enter</kbd>)</li>
           <li><b>🌳 기억의 나무</b> 소원등·리본을 달고 보호자들의 위로 한마디를 남길 수 있어요</li>
-          <li><b>🐾 내 추모칸</b> 반려동물 이름·사진·기일·생일·추모 편지를 등록하면 3D 액자에 바로 담겨요</li>
+          <li><b>🐾 내 추모칸</b> 반려동물 이름·사진·기일·생일·추모 편지를 등록하면 3D 액자에 바로 담겨요 · 목록에서 <b>📍 바로 찾아가기</b>로 등록한 관·자리의 추모칸 앞으로 한 번에 이동</li>
+          <li><b>🎀 추모칸 꾸미기</b> 등록한 추모칸 선반에 꽃 · 간식 · 미니 사진액자를 놓거나 바꿀 수 있어요 (내 추모칸 또는 마음 전하기에서 열기 · 자동 저장)</li>
           <li><b>☀ 🌇 🌙 시간대</b> 낮 · 노을 · 밤을 오가며 정원의 별빛을 즐겨 보세요</li>
           <li><b>🪑 앉아있기</b> 벤치 · 추모관 스툴/의자 · 추모칸 앞에서 앉아 쉬거나 추모해요 (다시 누르거나 움직이면 일어나요 · <kbd>Esc</kbd>)</li>
           <li><b>🏛 별빛 추모관 1~5관</b> 기억의 나무 북쪽 추모관 단지 — 1관 원목 격자관 · 2관 온실 보타닉관 · 3관 한옥 달빛관 · 4관 구름 갤러리관 · 5관 별빛 도서관관(가장 크고 웅장한 대표 추모관)</li>
@@ -241,12 +262,12 @@
           <li><b>🌸 별꽃과 배경음악</b> 밤이 되면 정원 잔디의 동그란 들꽃이 은은하게 빛나고, 첫 터치와 함께 잔잔한 오르골 배경음악이 흘러요 (우측 상단 🔊 버튼으로 켜고 끄기)</li>
         </ul>
         <p class="sheet-note">이 버전은 체험용 프로토타입이에요. 공양·프리미엄 안내는 실제 결제 없이 화면으로만 체험할 수 있습니다. 사진·기록은 이 기기에만 저장됩니다. <a href="./privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></p>
-        <p class="maker-foot"><span class="maker-line" aria-hidden="true"></span><span><span class="maker-by">제작</span> 원철프로그램연구소 · v1.1.1</span><span class="maker-line" aria-hidden="true"></span></p>
+        <p class="maker-foot"><span class="maker-line" aria-hidden="true"></span><span><span class="maker-by">제작</span> 원철프로그램연구소 · v1.1.2</span><span class="maker-line" aria-hidden="true"></span></p>
       </div>
     </div>
   </section>
 
 </div>
-<script type="module" src="./js/main.js?v=1.1.1"></script>
+<script type="module" src="./js/main.js?v=1.1.2"></script>
 </body>
 </html>

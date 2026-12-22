@@ -5,7 +5,7 @@
 export const APP_NAME = '별빛 무지개다리';
 export const APP_SUB = '반려동물 3D 온라인 추모관';
 export const APP_MAKER = '원철프로그램연구소';
-export const APP_VERSION = '1.1.3';
+export const APP_VERSION = '1.2.0';
 
 export const SPECIES = {
   dog: { label: '강아지', emoji: '🐶' },
@@ -54,16 +54,16 @@ export const ZONES = [
   { id: 'hall5', icon: '📚', name: '5관 · 별빛 도서관관', desc: '높은 서가와 스테인드글라스 천창이 있는 앤틱 북카페 추모관', x: 13.5, z: -59.3, yaw: Math.PI, camYaw: 0, camPitch: 0.32, camDist: 7.4 }
 ];
 
-/* 소액 공양 (3,000원대 컨셉 · 프로토타입) — 데이지·국화·사료·간식·장난감·방석·등불 */
+/* 소액 공양 (1,000 ~ 2,000원대 컨셉 · 프로토타입) — 데이지·국화·사료·간식·장난감·방석·등불 */
 export const OFFERS = [
-  { id: 'daisy', icon: '💐', name: '데이지 꽃다발', price: 3000, desc: '하얀 데이지가 환하게 피어나요', particle: 'petal' },
-  { id: 'chrysanthemum', icon: '🌼', name: '국화 꽃다발', price: 3000, desc: '오래도록 곁을 지키는 국화 한 다발', particle: 'petal' },
-  { id: 'foodbowl', icon: '🥣', name: '사료 그릇', price: 3000, desc: '가득 담긴 좋아하던 사료 한 그릇', particle: 'heart' },
-  { id: 'snackpack', icon: '🍖', name: '육포 · 츄르 · 캔 간식', price: 3000, desc: '육포와 츄르, 캔 간식을 한 상에', particle: 'heart' },
-  { id: 'sweetpotato', icon: '🍠', name: '고구마 · 치즈 간식', price: 3000, desc: '달콤한 고구마와 치즈 깍둑', particle: 'heart' },
-  { id: 'bone', icon: '🦴', name: '뼈다귀 장난감', price: 3000, desc: '빨간 뼈다귀를 물고 놀던 기억', particle: 'star' },
-  { id: 'cushion', icon: '🛏', name: '폭신 방석 · 담요', price: 3000, desc: '포근한 담요로 따뜻하게 덮어 주세요', particle: 'star' },
-  { id: 'lantern', icon: '🏮', name: '별빛 등불', price: 3000, desc: '밤이 되어도 꺼지지 않는 별빛 등불', particle: 'star' }
+  { id: 'daisy', icon: '💐', name: '데이지 꽃다발', price: 1500, desc: '하얀 데이지가 환하게 피어나요', particle: 'petal' },
+  { id: 'chrysanthemum', icon: '🌼', name: '국화 꽃다발', price: 1500, desc: '오래도록 곁을 지키는 국화 한 다발', particle: 'petal' },
+  { id: 'foodbowl', icon: '🥣', name: '사료 그릇', price: 1000, desc: '가득 담긴 좋아하던 사료 한 그릇', particle: 'heart' },
+  { id: 'snackpack', icon: '🍖', name: '육포 · 츄르 · 캔 간식', price: 2000, desc: '육포와 츄르, 캔 간식을 한 상에', particle: 'heart' },
+  { id: 'sweetpotato', icon: '🍠', name: '고구마 · 치즈 간식', price: 1000, desc: '달콤한 고구마와 치즈 깍둑', particle: 'heart' },
+  { id: 'bone', icon: '🦴', name: '뼈다귀 장난감', price: 1500, desc: '빨간 뼈다귀를 물고 놀던 기억', particle: 'star' },
+  { id: 'cushion', icon: '🛏', name: '폭신 방석 · 담요', price: 2000, desc: '포근한 담요로 따뜻하게 덮어 주세요', particle: 'star' },
+  { id: 'lantern', icon: '🏮', name: '별빛 등불', price: 2000, desc: '밤이 되어도 꺼지지 않는 별빛 등불', particle: 'star' }
 ];
 const OFFER_LEGACY = { flower: 'daisy', snack: 'foodbowl', toy: 'bone' };
 export const OFFER_MAP = {

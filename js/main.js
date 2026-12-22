@@ -17,6 +17,11 @@ import { createGuardian } from './avatar.js';
 import { createProp } from './props.js';
 import { hexCss, drawNichePhoto, drawMiniCard, MINI_CARDS } from './art.js';
 import { createAmbientMusic } from './music.js';
+import { avatarSvg } from './avatarsvg.js';
+import { CHAT_API, loadSession, saveSession, saveSessionUser, clearSession, authMe, authSetAvatar, authLogout } from './auth.js';
+import { createNet, ZONE_LABELS } from './net.js';
+import { createSocial } from './social.js';
+import { createAuthUi } from './authui.js';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -91,6 +96,16 @@ const decorExtraUrls = new Map(); // slot -> dataURL
 const npcReplies = [];           // 이번 세션 루미 답장
 let npcLine = '';
 let npcLineTimer = 0;
+
+/* ══════════════ v1.2.0 실시간 채팅 · 친구 · 1:1 · 단체톡 상태 ══════════════ */
+let net = null;                  // WebSocket 실시간 접속 · 다른 보호자 아바타 · 광장 채팅
+let social = null;               // 친구 · 1:1 · 단체방
+let authUi = null;               // 로그인 · 회원가입 시트
+let chatTab = 'lobby';           // lobby | friends | rooms
+let socialBadge = { requests: 0, rooms: 0 };
+let authReturn = null;           // 로그인 시트를 닫은 뒤 돌아갈 채팅 탭
+const peerCard = { open: false, peer: null, auto: false };
+let lastLobbySig = '';
 
 function facingYaw(zone) {
   switch (zone.facing) {
@@ -405,6 +420,8 @@ function openSheet(id) {
   if (!sheet) return;
   sheet.hidden = false; currentSheet = id;
   resetJoystick();
+  if (id !== 'chatSheet' && peerCard.open) hidePeerCard();
+  updateDockBadges();
 }
 function closeSheet(id) {
   const sheet = $('#' + (id || currentSheet));
@@ -412,6 +429,8 @@ function closeSheet(id) {
   if (!id || id === currentSheet) currentSheet = null;
   if (!currentSheet) { /* 다른 시트가 없으면 */ }
   for (const s of $$('.sheet')) if (!s.hidden) currentSheet = s.id;
+  if (!currentSheet && social) social.onSheetClose();
+  updateDockBadges();
 }
 function anySheetOpen() { return !!currentSheet; }
 document.addEventListener('click', (e) => {
@@ -695,6 +714,11 @@ function handleSceneTapAt(clientX, clientY) {
   if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return;
   const nx = ((clientX - rect.left) / rect.width) * 2 - 1;
   const ny = -((clientY - rect.top) / rect.height) * 2 + 1;
+  // v1.2.0 — 다른 보호자 아바타를 먼저 탭 판정 (앞에 서 있으면 프로필 카드)
+  if (net) {
+    const peer = net.pickAt(nx, ny);
+    if (peer) { chime('click'); vibrate(8); openPeerCard(peer, { auto: false }); return; }
+  }
   const hall = world.hallAt(player.x, player.z);
   const hit = world.pickAt(nx, ny, hall ? hall.id : null);
   if (!hit) return;
@@ -1806,6 +1830,7 @@ window.addEventListener('keydown', (e) => {
   keys.add(e.code);
   if (e.code === 'Escape') {
     if (currentSheet) closeSheet(currentSheet);
+    else if (peerCard.open) hidePeerCard();
     else if (sitState) standUp(false);
     return;
   }
@@ -1895,27 +1920,6 @@ function bindHud() {
 
 /* ══════════════ 입장 게이트 ══════════════ */
 let entryAvatar = AVATARS[0].id;
-function avatarSvg(st) {
-  const hairCol = hexCss(st.hair), skin = hexCss(st.skin), card = hexCss(st.cardigan), cardD = hexCss(st.cardiganDark);
-  const style = st.hairStyle;
-  let hair = '';
-  if (style === 'bob') hair = `<path d="M11 25c0-11 8-17 13-17s13 6 13 17c0 4-1 6-3 9V26c-3-4-16-4-20 0v8c-2-3-3-5-3-9z" fill="${hairCol}"/><path d="M14 25c2-8 7-11 10-11s8 3 10 11c-4-4-16-4-20 0z" fill="${hairCol}"/>`;
-  else if (style === 'bun') hair = `<circle cx="24" cy="6.5" r="5" fill="${hairCol}"/><path d="M11 26c0-11 8-17 13-17s13 6 13 17c0 3-1 5-2 7 0-6-2-9-4-10-4 3-13 3-17 0-2 1-4 4-4 10-1-2-2-4-2-7z" fill="${hairCol}"/>`;
-  else if (style === 'beret') hair = `<path d="M11 26c0-10 8-16 13-16s13 6 13 16c-5-5-17-5-21 0z" fill="${hairCol}"/><ellipse cx="25" cy="9" rx="14" ry="5.5" fill="${hexCss(0xe9a0a8)}" transform="rotate(-10 25 9)"/><circle cx="27" cy="4.5" r="1.6" fill="${hexCss(0xe9a0a8)}"/>`;
-  else hair = `<path d="M11 26c0-11 8-17 13-17s13 6 13 17c-1-5-4-7-6-8-3 3-11 4-15 1-2 2-4 4-5 7z" fill="${hairCol}"/>`;
-  return `<svg viewBox="0 0 48 48" aria-hidden="true">
-    <path d="M8 46c1-8 6-11 12-12h8c6 1 11 4 12 12z" fill="${card}"/>
-    <path d="M19 34h10l-2 12h-6z" fill="${hexCss(st.shirt)}"/>
-    <path d="M8 46c1-8 6-11 12-12" fill="none" stroke="${cardD}" stroke-width="1.6"/>
-    <circle cx="24" cy="23" r="11.5" fill="${skin}"/>
-    ${hair}
-    <circle cx="19.6" cy="24" r="1.5" fill="#33241f"/><circle cx="28.4" cy="24" r="1.5" fill="#33241f"/>
-    <circle cx="19.1" cy="23.4" r=".5" fill="#fff"/><circle cx="27.9" cy="23.4" r=".5" fill="#fff"/>
-    <ellipse cx="16.2" cy="27.2" rx="2.1" ry="1.2" fill="#ff9b9b" opacity=".6"/><ellipse cx="31.8" cy="27.2" rx="2.1" ry="1.2" fill="#ff9b9b" opacity=".6"/>
-    <path d="M21.6 28.2c1.2 1.6 3.6 1.6 4.8 0" fill="none" stroke="#9a4a44" stroke-width="1.4" stroke-linecap="round"/>
-    <path d="M32 10l1.2 2.6 2.8.4-2.1 2 .6 2.8-2.5-1.4-2.5 1.4.6-2.8-2.1-2 2.8-.4z" fill="#ffd76a"/>
-  </svg>`;
-}
 function initEntry() {
   const picker = $('#avatarPicker');
   picker.innerHTML = AVATARS.map((a) => `
@@ -1927,6 +1931,12 @@ function initEntry() {
     entryAvatar = b.getAttribute('data-avatar');
     picker.querySelectorAll('[data-avatar]').forEach((x) => { const on = x === b; x.classList.toggle('is-on', on); x.setAttribute('aria-checked', on ? 'true' : 'false'); });
     chime('click');
+    // 로그인 중이면 고른 집사 아바타를 계정에도 저장
+    const ps = loadSession();
+    if (ps && ps.user && ps.user.avatar !== entryAvatar) {
+      ps.user.avatar = entryAvatar; saveSessionUser(ps.user);
+      authSetAvatar(ps.token, entryAvatar).then((r) => { if (r.ok && r.user) saveSessionUser(r.user); }).catch(() => {});
+    }
   }));
   const nick = $('#nickInput');
   if (state.profile && state.profile.nick) { nick.value = state.profile.nick; entryAvatar = state.profile.avatar || entryAvatar; }
@@ -1937,12 +1947,22 @@ function initEntry() {
   });
   $('#entryBtn').addEventListener('click', enterGarden);
   nick.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); enterGarden(); } });
+  applyAccountToEntry();
 }
 function enterGarden() {
   if (sitState) standUp(true, true);
   const nickEl = $('#nickInput');
-  let nick = nickEl.value.trim().slice(0, 12);
-  if (!nick) { nick = pick(NICK_PRESETS); nickEl.value = nick; }
+  const sess = loadSession();
+  let nick;
+  if (sess) {
+    // 로그인 회원: 계정 닉네임 · 집사 아바타로 입장 (로컬 추모칸 데이터는 그대로 유지)
+    nick = sess.user.nickname;
+    nickEl.value = nick;
+    entryAvatar = sess.user.avatar || entryAvatar;
+  } else {
+    nick = nickEl.value.trim().slice(0, 12);
+    if (!nick) { nick = pick(NICK_PRESETS); nickEl.value = nick; }
+  }
   const prevAvatar = state.profile && state.profile.avatar;
   state.profile = { nick, avatar: entryAvatar };
   saveState(state);
@@ -1958,9 +1978,294 @@ function enterGarden() {
   chime('welcome');
   vibrate(16);
   toast(`환영해요, ${nick}님 🌈 별빛 정원이 활짝 열렸어요`, 3200);
-  setTimeout(() => { if (started) toast('왼쪽 조이스틱으로 걸어가고, 화면을 드래그하면 둘러볼 수 있어요 🐾', 3600); }, 1800);
+  setTimeout(() => {
+    if (!started) return;
+    if (loadSession()) toast('왼쪽 💬 채팅 · 👥 친구·톡 버튼으로 다른 보호자와 이야기해 보세요 🌈', 3600);
+    else toast('왼쪽 조이스틱으로 걸어가고, 화면을 드래그하면 둘러볼 수 있어요 🐾', 3600);
+  }, 1800);
   setTimeout(() => { if (started && !npcLine) setNpcLine(NPC_GREETINGS[0], 7000); }, 1400);
   if (state.profile) playerLabel && (playerLabel.el.textContent = '🐾 ' + nick);
+  if (net) net.connect(zoneKeyAt(player.x, player.z));
+  if (social) social.tick();
+  updateDockBadges();
+  renderLobby();
+}
+
+/* ══════════════ v1.2.0 실시간 서버 연동 (채팅 · 친구 · 1:1 · 단체톡) ══════════════ */
+function zoneKeyAt(x, z) { const h = world.hallAt(x, z); return h ? h.id : 'outdoor'; }
+function chatTimeLabel(ts) {
+  const d = new Date(ts || Date.now());
+  const h = d.getHours(), m = d.getMinutes();
+  return `${h < 12 ? '오전' : '오후'} ${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`;
+}
+function applyAccountToEntry() {
+  const s = loadSession();
+  if (!s) return;
+  const nick = $('#nickInput'); if (nick) nick.value = s.user.nickname;
+  entryAvatar = AVATARS.some((a) => a.id === s.user.avatar) ? s.user.avatar : entryAvatar;
+  const picker = $('#avatarPicker');
+  if (picker) picker.querySelectorAll('[data-avatar]').forEach((x) => { const on = x.getAttribute('data-avatar') === entryAvatar; x.classList.toggle('is-on', on); x.setAttribute('aria-checked', on ? 'true' : 'false'); });
+}
+function applyAccountProfile(user) {
+  if (!user) return;
+  const prevAvatar = state.profile && state.profile.avatar;
+  state.profile = { nick: user.nickname, avatar: user.avatar || entryAvatar };
+  entryAvatar = state.profile.avatar;
+  saveState(state);
+  if (!guardian || prevAvatar !== entryAvatar) buildGuardian(entryAvatar);
+  if (playerLabel) playerLabel.el.textContent = '🐾 ' + state.profile.nick;
+  const picker = $('#avatarPicker');
+  if (picker) picker.querySelectorAll('[data-avatar]').forEach((x) => { const on = x.getAttribute('data-avatar') === entryAvatar; x.classList.toggle('is-on', on); x.setAttribute('aria-checked', on ? 'true' : 'false'); });
+  const nickEl = $('#nickInput'); if (nickEl) nickEl.value = state.profile.nick;
+}
+function syncAccountUi() {
+  const s = loadSession();
+  const out = $('#entryLoggedOut'), on = $('#entryLoggedIn'), txt = $('#entryAccountTxt');
+  if (out && on) { out.hidden = !!s; on.hidden = !s; if (s && txt) txt.textContent = `${s.user.nickname} 님 로그인됨 · @${s.user.username}`; }
+  const chip = $('#chatMeChip'); if (chip) chip.textContent = s ? `🌈 ${s.user.nickname}` : '게스트 둘러보기';
+  renderChatGate();
+}
+function renderChatGate() {
+  const s = loadSession();
+  const lobbyGate = $('#lobbyGate'), lobbyForm = $('#lobbyForm');
+  if (lobbyGate) lobbyGate.hidden = !!s;
+  if (lobbyForm) lobbyForm.hidden = !s;
+  const gf = $('#chatGateFriends'), gr = $('#chatGateRooms');
+  if (gf) gf.hidden = !!s;
+  if (gr) gr.hidden = !!s;
+  const sf = $('#socialFriends'), sr = $('#socialRooms');
+  if (sf) sf.style.display = s ? '' : 'none';
+  if (sr) sr.style.display = s ? '' : 'none';
+}
+function renderLobby() {
+  if (!net) return;
+  const log = $('#lobbyLog'); if (!log) return;
+  const d = net.debug();
+  const title = $('#lobbyTitle'), sub = $('#lobbySub');
+  if (title) title.textContent = `📢 ${d.zoneLabel || '야외 정원'} 광장`;
+  if (sub) {
+    const me = d.me || {};
+    const total = (d.peers ? d.peers.length : 0) + (me.authed ? 1 : 0);
+    const st = d.status === 'online' ? `지금 이 공간에 보호자 ${total}명` : (d.status === 'offline' ? '실시간 연결을 다시 맺는 중…' : '실시간 연결 중…');
+    sub.textContent = `${st} · 접속한 뒤의 대화만 보여요`;
+  }
+  const logArr = d.chat || [];
+  const last = logArr.length ? (logArr[logArr.length - 1].id || logArr[logArr.length - 1].text || '') : '';
+  const sig = JSON.stringify([d.zone, d.status, logArr.length, last, d.peers ? d.peers.length : 0]);
+  if (sig !== lastLobbySig) {
+    lastLobbySig = sig;
+    log.innerHTML = logArr.length ? logArr.map((m) => {
+      if (m.type === 'sys') return `<div class="chat-sys">${esc(m.text)}</div>`;
+      return `<div class="chat-msg${m.mine ? ' is-me' : ''}"><b class="chat-msg-nick">${esc(m.mine ? '나' : m.nick)}</b><time class="chat-msg-time">${chatTimeLabel(m.ts)}</time><span class="chat-msg-text">${esc(m.text)}</span></div>`;
+    }).join('') : '<p class="chat-empty">아직 대화가 없어요. 먼저 따뜻한 한마디를 건네 보세요 🌈</p>';
+    if (currentSheet === 'chatSheet' && chatTab === 'lobby') log.scrollTop = log.scrollHeight;
+  }
+  updateDockBadges();
+}
+function updateDockBadges() {
+  const cu = net ? net.lobbyUnread() : 0;
+  const cb = $('#chatDockBadge'); if (cb) { cb.hidden = !cu; cb.textContent = cu > 99 ? '99+' : String(cu); }
+  const total = socialBadge.requests + socialBadge.rooms;
+  const fb = $('#friendsDockBadge'); if (fb) { fb.hidden = !total; fb.textContent = total > 99 ? '99+' : String(total); }
+  const tf = $('#chatTabFriendsBadge'); if (tf) { tf.hidden = !socialBadge.requests; tf.textContent = String(socialBadge.requests); }
+  const tr = $('#chatTabRoomsBadge'); if (tr) { tr.hidden = !socialBadge.rooms; tr.textContent = socialBadge.rooms > 99 ? '99+' : String(socialBadge.rooms); }
+  const bc = $('#btnChat'), bf = $('#btnFriends');
+  const chatOpen = currentSheet === 'chatSheet';
+  if (bc) bc.classList.toggle('is-on', chatOpen && chatTab === 'lobby');
+  if (bf) bf.classList.toggle('is-on', chatOpen && chatTab !== 'lobby');
+  if (chatOpen && chatTab === 'lobby' && net && net.lobbyUnread() > 0) net.clearLobbyUnread();
+}
+function openChatSheet(tab) {
+  if (tab) chatTab = tab;
+  if (!started) return;
+  hidePeerCard();
+  openSheet('chatSheet');
+  switchChatTab(chatTab);
+  chime('click');
+}
+function switchChatTab(tab) {
+  chatTab = tab === 'friends' ? 'friends' : (tab === 'rooms' ? 'rooms' : 'lobby');
+  const map = { lobby: 'chatTabLobby', friends: 'chatTabFriends', rooms: 'chatTabRooms' };
+  for (const k of Object.keys(map)) {
+    const b = $('#' + map[k]); if (!b) continue;
+    const on = k === chatTab;
+    b.classList.toggle('is-on', on); b.setAttribute('aria-selected', on ? 'true' : 'false');
+  }
+  $('#chatPaneLobby').hidden = chatTab !== 'lobby';
+  $('#chatPaneFriends').hidden = chatTab !== 'friends';
+  $('#chatPaneRooms').hidden = chatTab !== 'rooms';
+  syncAccountUi();
+  renderLobby();
+  if (chatTab === 'lobby' && net) net.clearLobbyUnread();
+  if (social) social.onSheetOpen(chatTab);
+  updateDockBadges();
+  if (chatTab === 'lobby' && window.matchMedia('(hover: hover)').matches) {
+    const inp = $('#lobbyInput');
+    if (inp && loadSession()) setTimeout(() => { try { inp.focus(); } catch (e) { /* 무시 */ } }, 60);
+  }
+}
+
+/* ── 다른 보호자 미니 프로필 카드 ── */
+function openPeerCard(peer, opts = {}) {
+  if (!peer || !started) return;
+  if (anySheetOpen()) return;
+  peerCard.open = true; peerCard.auto = !!opts.auto;
+  peerCard.peer = { id: peer.id, uid: peer.uid || 0, nick: peer.nick || '보호자', avatar: peer.avatar || 'peach', authed: !!peer.authed, spot: peer.spot || '' };
+  renderPeerCard();
+  const el = $('#peerCard'); if (el) el.hidden = false;
+  if (social) social.refresh(false).then(() => { if (peerCard.open) renderPeerCard(); });
+}
+function hidePeerCard() {
+  if (!peerCard.open && !peerCard.peer) return;
+  peerCard.open = false; peerCard.peer = null;
+  const el = $('#peerCard'); if (el) el.hidden = true;
+}
+function renderPeerCard() {
+  const p = peerCard.peer; if (!p) return;
+  const st = AVATARS.find((a) => a.id === p.avatar) || AVATARS[0];
+  const ava = $('#peerCardAva'); if (ava) ava.innerHTML = avatarSvg(st);
+  const nickEl = $('#peerCardNick'); if (nickEl) nickEl.textContent = p.nick;
+  const zoneTxt = p.spot || ZONE_LABELS[zoneKeyAt(player.x, player.z)] || '';
+  const subEl = $('#peerCardSub');
+  if (subEl) subEl.textContent = `${p.authed ? '🌿 지금 함께 있는 보호자' : '👋 둘러보는 게스트'} · 📍 ${zoneTxt || '같은 공간'}`;
+  const acts = $('#peerCardActions'); if (!acts) return;
+  const s = loadSession();
+  if (!p.authed || !p.uid) { acts.innerHTML = '<span class="peer-card-tag">로그인하면 친구가 될 수 있어요</span>'; return; }
+  if (s && s.user.id === p.uid) { acts.innerHTML = '<span class="peer-card-tag">이게 바로 나예요</span>'; return; }
+  if (!s) { acts.innerHTML = '<button type="button" class="social-btn is-gold" data-pcard="login">🔑 로그인하고 친구 추가</button>'; return; }
+  const rel = social ? social.relationOf(p.uid).rel : 'none';
+  if (rel === 'friends') acts.innerHTML = '<button type="button" class="social-btn is-gold" data-pcard="dm">💬 1:1 톡</button><span class="peer-card-tag">✓ 친구</span>';
+  else if (rel === 'incoming') acts.innerHTML = '<button type="button" class="social-btn is-gold" data-pcard="accept">수락</button><button type="button" class="social-btn" data-pcard="reject">거절</button>';
+  else if (rel === 'outgoing') acts.innerHTML = '<span class="peer-card-tag">요청 보냄</span><button type="button" class="social-btn is-gold" data-pcard="dm">💬 1:1 톡</button>';
+  else acts.innerHTML = '<button type="button" class="social-btn is-gold" data-pcard="add">＋ 친구 추가</button><button type="button" class="social-btn" data-pcard="dm">💬 1:1 톡</button>';
+}
+function checkPeerCardRange() {
+  if (!peerCard.open || !net || !peerCard.peer) return;
+  const p = net.peerList().find((x) => x.id === peerCard.peer.id);
+  if (!p) { hidePeerCard(); return; }
+  if (Math.hypot(p.x - player.x, p.z - player.z) > 5.2) { hidePeerCard(); return; }
+  if (p.nick !== peerCard.peer.nick || p.avatar !== peerCard.peer.avatar) {
+    peerCard.peer.nick = p.nick; peerCard.peer.avatar = p.avatar; peerCard.peer.spot = p.spot;
+    renderPeerCard();
+  }
+}
+function bindPeerCard() {
+  const closeBtn = $('#peerCardClose');
+  if (closeBtn) closeBtn.addEventListener('click', () => { chime('click'); hidePeerCard(); });
+  const acts = $('#peerCardActions');
+  if (acts) acts.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-pcard]'); if (!btn || !peerCard.peer) return;
+    const act = btn.getAttribute('data-pcard'); const p = peerCard.peer;
+    if (act === 'login') { if (authUi) authUi.open('login'); return; }
+    if (!social) return;
+    chime('click');
+    if (act === 'add') { await social.requestFriend(p.uid); renderPeerCard(); }
+    else if (act === 'accept') { await social.acceptFriend(p.uid); renderPeerCard(); }
+    else if (act === 'reject') { await social.rejectFriend(p.uid); renderPeerCard(); }
+    else if (act === 'dm') { hidePeerCard(); await social.dm(p.uid); }
+  });
+}
+function bindChatHud() {
+  const btnChat = $('#btnChat'), btnFriends = $('#btnFriends');
+  if (btnChat) btnChat.addEventListener('click', () => openChatSheet('lobby'));
+  if (btnFriends) btnFriends.addEventListener('click', () => openChatSheet('friends'));
+  const tl = $('#chatTabLobby'), tf = $('#chatTabFriends'), tr = $('#chatTabRooms');
+  if (tl) tl.addEventListener('click', () => { chime('click'); switchChatTab('lobby'); });
+  if (tf) tf.addEventListener('click', () => { chime('click'); switchChatTab('friends'); });
+  if (tr) tr.addEventListener('click', () => { chime('click'); switchChatTab('rooms'); });
+  const form = $('#lobbyForm');
+  if (form) form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const inp = $('#lobbyInput'); if (!inp || !net) return;
+    const v = inp.value; if (!v.trim()) return;
+    const r = net.sendChat(v);
+    if (!r.ok) {
+      if (r.error === 'login_required') { toast('로그인 후 채팅할 수 있어요'); renderChatGate(); if (authUi) authUi.open('login'); }
+      else if (r.error === 'offline') toast('실시간 연결을 다시 맺는 중이에요… 잠시 후 다시 보내 주세요');
+      return;
+    }
+    inp.value = '';
+  });
+  const openLogin = () => { if (authUi) authUi.open('login'); };
+  const lb = $('#lobbyLoginBtn'); if (lb) lb.addEventListener('click', openLogin);
+  $$('.chat-login-cta').forEach((b) => b.addEventListener('click', openLogin));
+  const eLogin = $('#entryLoginBtn'); if (eLogin) eLogin.addEventListener('click', () => { chime('click'); if (authUi) authUi.open('login'); });
+  const eLogout = $('#entryLogoutBtn'); if (eLogout) eLogout.addEventListener('click', () => { chime('click'); if (authUi) authUi.logout(); });
+}
+function handleAuthChange({ type, user }) {
+  syncAccountUi();
+  if (type === 'login' || type === 'register') {
+    if (user) { applyAccountProfile(user); if (!started) applyAccountToEntry(); }
+    if (social) social.refresh(true);
+    if (net && started) net.reconnect();
+    if (started && social) setTimeout(() => { if (social) social.tick(); }, 400);
+  } else if (type === 'logout') {
+    if (social) social.tick();
+    if (net && started) net.reconnect();
+  }
+  updateDockBadges();
+  renderLobby();
+  if (authReturn && started) { const t = authReturn.tab; authReturn = null; openChatSheet(t); }
+}
+function initChat() {
+  net = createNet({
+    world, scene: world.scene, camera, player, canvas,
+    getProfile: () => {
+      const s = loadSession();
+      return {
+        token: s ? s.token : '',
+        nick: s ? s.user.nickname : ((state.profile && state.profile.nick) || '별빛집사'),
+        avatar: s ? s.user.avatar : ((state.profile && state.profile.avatar) || entryAvatar)
+      };
+    },
+    getSit: () => (sitState ? { sm: sitState.sitMode === 'floor' ? 'floor' : 'chair', sh: sitState.seatH || 0.5 } : null),
+    getSpot: () => zoneNameAt(player.x, player.z),
+    getZoneKey: () => zoneKeyAt(player.x, player.z),
+    toast, chime, vibrate,
+    openPeerCard: (peer, opts) => openPeerCard(peer, opts),
+    canAutoOpen: () => started && !anySheetOpen() && !lb.open && !peerCard.open && !autoWalk,
+    isViewingLobby: () => currentSheet === 'chatSheet' && chatTab === 'lobby',
+    onNetChange: () => { renderLobby(); updateDockBadges(); },
+    onChatError: (code) => {
+      if (code === 'rate') toast('조금 천천히 보내 주세요 🙂');
+      else if (code === 'login_required') { toast('로그인 후 채팅할 수 있어요'); renderChatGate(); }
+      else if (code === 'empty') toast('메시지를 적어 주세요');
+      else toast('메시지를 보내지 못했어요');
+    },
+    onAuthInvalid: () => { clearSession(); syncAccountUi(); toast('로그인이 만료되었어요. 다시 로그인해 주세요'); if (social) social.tick(); updateDockBadges(); }
+  });
+  social = createSocial({
+    friendsEl: $('#socialFriends'), roomsEl: $('#socialRooms'), toast, chime,
+    onBadge: (b) => { socialBadge = { requests: b.requests || 0, rooms: b.rooms || 0 }; updateDockBadges(); },
+    onOpenRoomsTab: () => { if (currentSheet !== 'chatSheet') openChatSheet('rooms'); else switchChatTab('rooms'); },
+    isChatOpen: () => currentSheet === 'chatSheet',
+    activeTab: () => chatTab
+  });
+  authUi = createAuthUi({
+    toast, chime, openSheet, closeSheet,
+    onOpen: () => { authReturn = (started && currentSheet === 'chatSheet') ? { tab: chatTab } : null; },
+    onAuthChange: handleAuthChange
+  });
+  bindChatHud();
+  bindPeerCard();
+  syncAccountUi();
+  // 저장된 30일 세션 확인 — 만료·무효면 조용히 정리
+  const s = loadSession();
+  if (s && s.token) {
+    authMe(s.token).then((r) => {
+      if (r.status === 401 || r.error === 'unauthorized') {
+        clearSession(); syncAccountUi(); if (started && net) net.reconnect();
+      } else if (r.ok && r.user) {
+        saveSessionUser(r.user);
+        applyAccountToEntry(); syncAccountUi();
+        if (started) { applyAccountProfile(r.user); if (net) net.reconnect(); }
+      }
+    }).catch(() => {});
+  }
+  // 친구 · 대화방 주기 폴링 (안 읽음 배지 · 열린 대화방 새 메시지)
+  setInterval(() => { if (started && social && !document.hidden) social.tick(); }, 1200);
+  window.addEventListener('online', () => { if (started && net && !net.connected()) net.reconnect(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && started && net && !net.connected()) net.reconnect(); });
 }
 
 /* ══════════════ 메인 루프 ══════════════ */
@@ -2030,6 +2335,8 @@ function tick(now) {
     zoneCheckT += dt;
     if (zoneCheckT > 0.25) { zoneCheckT = 0; setZoneChip(zoneNameAt(player.x, player.z)); }
     updateInteraction();
+    if (net) net.update(dt, clockTime);
+    if (peerCard.open) checkPeerCardRange();
     if (npcLineTimer > 0) { npcLineTimer -= dt; if (npcLineTimer <= 0) { npcLine = ''; } }
   } else if (guardian) {
     // 입장 전에도 정원이 살아 있도록 천천히 둘러보는 카메라
@@ -2092,6 +2399,7 @@ function init() {
   bindHud();
   initEntry();
   initLightbox();
+  initChat();
   // 시간 버튼 초기 상태
   $$('.time-btn[data-time]').forEach((x) => { const on = x.getAttribute('data-time') === state.timeMode; x.classList.toggle('is-on', on); x.setAttribute('aria-pressed', on ? 'true' : 'false'); });
 
@@ -2193,7 +2501,32 @@ window.__rb = {
     };
   },
   closeLightbox: () => { closeLightbox(); return window.__rb.lightbox(); },
-  hallAt: () => { const h = world.hallAt(player.x, player.z); return h ? h.id : null; }
+  hallAt: () => { const h = world.hallAt(player.x, player.z); return h ? h.id : null; },
+  /* v1.2.0 실시간 서버 연동 디버그 · 검증 훅 */
+  net: () => (net ? net.debug() : null),
+  social: () => (social ? social.debug() : null),
+  auth: () => ({ loggedIn: !!loadSession(), user: loadSession() ? loadSession().user : null, sheet: currentSheet, chatTab }),
+  peerCard: () => ({
+    open: peerCard.open, peer: peerCard.peer,
+    visible: !!(document.querySelector('#peerCard') && !document.querySelector('#peerCard').hidden),
+    text: document.querySelector('#peerCard') ? document.querySelector('#peerCard').textContent.replace(/\s+/g, ' ').trim() : '',
+    actions: Array.from(document.querySelectorAll('#peerCardActions [data-pcard]')).map((b) => b.getAttribute('data-pcard'))
+  }),
+  openChat: (tab) => { openChatSheet(tab || 'lobby'); return { sheet: currentSheet, chatTab }; },
+  switchChatTab: (tab) => { switchChatTab(tab); return chatTab; },
+  openPeerCard: (key) => { const list = net ? net.peerList() : []; const p = list.find((x) => x.id === key || x.nick === key || x.uid === key); if (p) openPeerCard(p, { auto: false }); return !!(p && peerCard.open); },
+  hidePeerCard: () => { hidePeerCard(); return true; },
+  peerScreen: (key) => {
+    const list = net ? net.peerList() : [];
+    const p = list.find((x) => x.id === key || x.nick === key || x.uid === key);
+    if (!p) return null;
+    camera.updateMatrixWorld();
+    const v = new THREE.Vector3(p.x, p.sit ? 0.75 : 1.05, p.z).project(camera);
+    const rect = canvas.getBoundingClientRect();
+    return { x: Math.round(rect.left + (v.x * 0.5 + 0.5) * rect.width), y: Math.round(rect.top + (-v.y * 0.5 + 0.5) * rect.height), z: v.z, nx: v.x, ny: v.y, onScreen: v.z < 1 && Math.abs(v.x) < 0.95 && Math.abs(v.y) < 0.95 };
+  },
+  sendLobbyChat: (text) => (net ? net.sendChat(text) : { ok: false, error: 'offline' }),
+  netPing: () => { if (net) net.ping(); return true; }
 };
 
 init();

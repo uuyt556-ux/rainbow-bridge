@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="별빛 무지개다리">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="./styles.css?v=1.1.3">
+<link rel="stylesheet" href="./styles.css?v=1.2.0">
 </head>
 <body>
 <div id="app" class="app">
@@ -84,7 +84,17 @@
       <button type="button" id="entryBtn" class="primary-btn">
         <span class="primary-btn-ico" aria-hidden="true">🌈</span> 정원으로 들어가기
       </button>
-      <p class="entry-note">가입 없이 이 기기에 바로 저장돼요 · 무료 체험</p>
+      <p class="entry-note">가입 없이 게스트로 둘러보거나, 로그인하면 채팅·친구·1:1·단체톡을 쓸 수 있어요 · 추모칸은 이 기기에 저장</p>
+      <div class="entry-auth">
+        <div id="entryLoggedOut" class="entry-auth-off">
+          <p class="entry-auth-lead">💬 실시간 광장 채팅 · 👥 친구 · 1:1·단체톡은 로그인 후 이용할 수 있어요</p>
+          <button type="button" id="entryLoginBtn" class="ghost-btn">🔑 로그인 · 회원가입</button>
+        </div>
+        <div id="entryLoggedIn" class="entry-auth-on" hidden>
+          <span class="entry-account-chip"><span class="entry-account-ico" aria-hidden="true">🌈</span><span id="entryAccountTxt" class="entry-account-txt"></span></span>
+          <button type="button" id="entryLogoutBtn" class="link-btn">로그아웃</button>
+        </div>
+      </div>
       <p class="entry-maker"><span class="maker-line" aria-hidden="true"></span><span><span class="maker-by">제작</span> 원철프로그램연구소</span><span class="maker-line" aria-hidden="true"></span></p>
     </div>
   </div>
@@ -135,6 +145,12 @@
       <button type="button" id="zoomOut" class="zoom-btn" aria-label="축소" title="축소" aria-controls="scene">−</button>
     </div>
 
+    <!-- v1.2.0 실시간 채팅 · 친구 · 1:1 · 단체톡 목록 버튼 — 줌 컨트롤(우측 중앙)과 대칭으로 좌측 중앙에 배치 -->
+    <div id="socialDock" class="dock-ctl" role="group" aria-label="채팅 · 친구">
+      <button type="button" id="btnChat" class="dock-btn" aria-label="광장 채팅 열기"><span class="dock-ico" aria-hidden="true">💬</span><span class="dock-label">채팅</span><em id="chatDockBadge" class="dock-badge" hidden></em></button>
+      <button type="button" id="btnFriends" class="dock-btn" aria-label="친구 · 1:1 · 단체톡 열기"><span class="dock-ico" aria-hidden="true">👥</span><span class="dock-label">친구·톡</span><em id="friendsDockBadge" class="dock-badge" hidden></em></button>
+    </div>
+
     <div class="action-bar" role="group" aria-label="정원 메뉴">
       <button type="button" id="btnZone" class="act-btn"><span class="act-ico" aria-hidden="true">🧭</span><span class="act-label">구역 이동</span></button>
       <button type="button" id="btnPet" class="act-btn"><span class="act-ico" aria-hidden="true">🐾</span><span class="act-label">내 추모칸</span></button>
@@ -145,6 +161,107 @@
 
   <div id="toastWrap" class="toast-wrap" aria-live="polite"></div>
   <div id="fade" class="fade" aria-hidden="true"></div>
+
+  <!-- ───────── v1.2.0 다른 보호자 미니 프로필 카드 (가까이 · 탭) ───────── -->
+  <div id="peerCard" class="peer-card" hidden role="dialog" aria-label="만난 보호자 프로필">
+    <div class="peer-card-ava" id="peerCardAva"></div>
+    <div class="peer-card-info">
+      <b class="peer-card-nick" id="peerCardNick"></b>
+      <span class="peer-card-sub" id="peerCardSub"></span>
+    </div>
+    <div class="peer-card-actions" id="peerCardActions"></div>
+    <button type="button" id="peerCardClose" class="peer-card-close" aria-label="프로필 닫기">✕</button>
+  </div>
+
+  <!-- ───────── v1.2.0 채팅 · 친구 · 1:1 · 단체톡 ───────── -->
+  <section id="chatSheet" class="sheet sheet--chat" hidden role="dialog" aria-modal="true" aria-label="채팅 · 친구 · 1:1 · 단체톡">
+    <div class="sheet-bg" data-close="chatSheet"></div>
+    <div class="sheet-card sheet-card--chat">
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="chatSheetTitle">💬 채팅 · 친구</h2>
+        <span id="chatMeChip" class="chat-me-chip"></span>
+        <button type="button" class="sheet-close" data-close="chatSheet" aria-label="닫기">✕</button>
+      </div>
+      <div class="sheet-tabs chat-tabs" role="tablist" aria-label="채팅 탭">
+        <button type="button" id="chatTabLobby" class="sheet-tab is-on" role="tab" aria-selected="true">📢 광장</button>
+        <button type="button" id="chatTabFriends" class="sheet-tab" role="tab" aria-selected="false">👥 친구 <em id="chatTabFriendsBadge" class="tab-badge" hidden></em></button>
+        <button type="button" id="chatTabRooms" class="sheet-tab" role="tab" aria-selected="false">💬 1:1·단체방 <em id="chatTabRoomsBadge" class="tab-badge" hidden></em></button>
+      </div>
+
+      <!-- 광장 탭 -->
+      <div id="chatPaneLobby" class="chat-pane">
+        <div class="lobby-head">
+          <b id="lobbyTitle">📢 야외 정원 광장</b>
+          <span id="lobbySub" class="lobby-sub"></span>
+        </div>
+        <div id="lobbyLog" class="chat-log" role="log" aria-live="polite"></div>
+        <div id="lobbyGate" class="chat-gate" hidden>
+          <p class="chat-gate-msg">🔑 로그인하면 지금 이 공간의 보호자들과 실시간으로 이야기를 나눌 수 있어요.</p>
+          <button type="button" id="lobbyLoginBtn" class="primary-btn primary-btn--sm">🔑 로그인 · 회원가입</button>
+          <p class="chat-gate-note">게스트로도 다른 보호자의 아바타를 보며 정원을 둘러볼 수 있어요.</p>
+        </div>
+        <form id="lobbyForm" class="chat-form" hidden>
+          <input id="lobbyInput" class="chat-input" type="text" maxlength="80" placeholder="따뜻한 한마디를 남겨 보세요 (80자)" autocomplete="off" enterkeyhint="send">
+          <button type="submit" class="chat-send" aria-label="보내기">↑</button>
+        </form>
+      </div>
+
+      <!-- 친구 탭 -->
+      <div id="chatPaneFriends" class="chat-pane" hidden>
+        <div id="chatGateFriends" class="chat-gate" hidden>
+          <p class="chat-gate-msg">🔑 친구 추가 · 함께 접속 중인 보호자 · 친구 찾기는 로그인 후 이용할 수 있어요.</p>
+          <button type="button" class="primary-btn primary-btn--sm chat-login-cta">🔑 로그인 · 회원가입</button>
+        </div>
+        <div id="socialFriends" class="chat-scroll"></div>
+      </div>
+
+      <!-- 1:1 · 단체방 탭 -->
+      <div id="chatPaneRooms" class="chat-pane" hidden>
+        <div id="chatGateRooms" class="chat-gate" hidden>
+          <p class="chat-gate-msg">🔑 1:1 톡과 단체톡은 로그인 후 이용할 수 있어요.</p>
+          <button type="button" class="primary-btn primary-btn--sm chat-login-cta">🔑 로그인 · 회원가입</button>
+        </div>
+        <div id="socialRooms" class="chat-scroll"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ───────── v1.2.0 로그인 · 회원가입 시트 ───────── -->
+  <section id="authSheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="로그인 · 회원가입">
+    <div class="sheet-bg" data-close="authSheet"></div>
+    <div class="sheet-card sheet-card--auth">
+      <div class="sheet-head">
+        <h2 class="sheet-title" id="authTitle">🔑 로그인</h2>
+        <button type="button" class="sheet-close" data-close="authSheet" aria-label="닫기">✕</button>
+      </div>
+      <div class="sheet-tabs" role="tablist" aria-label="로그인 · 회원가입">
+        <button type="button" id="authTabLogin" class="sheet-tab is-on" role="tab" aria-selected="true">로그인</button>
+        <button type="button" id="authTabRegister" class="sheet-tab" role="tab" aria-selected="false">회원가입</button>
+      </div>
+      <form id="authLoginForm" class="sheet-body auth-form" novalidate>
+        <p class="sheet-lead">별빛 무지개다리 계정으로 로그인하면 실시간 광장 채팅 · 친구 · 1:1 톡 · 단체톡을 이용할 수 있어요.</p>
+        <label class="field-label" for="loginUser">아이디</label>
+        <input id="loginUser" class="text-input" type="text" maxlength="32" placeholder="아이디" autocomplete="username" autocapitalize="off" spellcheck="false">
+        <label class="field-label" for="loginPass">비밀번호</label>
+        <input id="loginPass" class="text-input" type="password" maxlength="128" placeholder="비밀번호" autocomplete="current-password">
+        <p class="form-error" id="loginError" role="alert"></p>
+        <button type="submit" id="loginSubmit" class="primary-btn primary-btn--sm">🔑 로그인</button>
+      </form>
+      <form id="authRegisterForm" class="sheet-body auth-form" hidden novalidate>
+        <p class="sheet-lead">아이디·비밀번호·닉네임과 집사 아바타를 고르면 바로 가입돼요. 이 기기에 저장된 추모칸·사진은 그대로 남아 있어요.</p>
+        <label class="field-label" for="regUser">아이디 <span class="field-hint">한글·영문·숫자 2~32자</span></label>
+        <input id="regUser" class="text-input" type="text" maxlength="32" placeholder="아이디" autocomplete="username" autocapitalize="off" spellcheck="false">
+        <label class="field-label" for="regPass">비밀번호 <span class="field-hint">4자 이상</span></label>
+        <input id="regPass" class="text-input" type="password" maxlength="128" placeholder="비밀번호" autocomplete="new-password">
+        <label class="field-label" for="regNick">닉네임 <span class="field-hint">정원에서 이 이름으로 불려요 · 1~12자</span></label>
+        <input id="regNick" class="text-input" type="text" maxlength="12" placeholder="예) 별빛집사" autocomplete="off">
+        <p class="field-label">집사 아바타 <span class="field-hint">마음에 드는 모습을 골라 주세요</span></p>
+        <div id="regAvatarPicker" class="avatar-picker" role="radiogroup" aria-label="집사 아바타 선택"></div>
+        <p class="form-error" id="regError" role="alert"></p>
+        <button type="submit" id="regSubmit" class="primary-btn primary-btn--sm">🌈 회원가입</button>
+      </form>
+    </div>
+  </section>
 
   <!-- ───────── 구역 이동 ───────── -->
   <section id="zoneSheet" class="sheet" hidden role="dialog" aria-modal="true" aria-label="구역 이동">
@@ -261,9 +378,12 @@
           <li><b>🏛 별빛 추모관 1~5관</b> 기억의 나무 북쪽 추모관 단지 — 1관 원목 격자관 · 2관 온실 보타닉관 · 3관 한옥 달빛관 · 4관 구름 갤러리관 · 5관 별빛 도서관관(가장 크고 웅장한 대표 추모관)</li>
           <li><b>💐 추모칸 미러링</b> 우리 아이 추모칸(무료 3칸)은 실외 정원과 1~5관 실내 추모칸에 똑같이 진열돼요. 어느 관의 추모칸에서 등록해도 함께 반영됩니다</li>
           <li><b>🌸 별꽃과 배경음악</b> 밤이 되면 정원 잔디의 동그란 들꽃이 은은하게 빛나고, 별빛 정원에 처음 들어오면 잔잔한 오르골 배경음악이 은은하게 페이드인되어 흘러요. 화면을 처음 터치하는 순간 자연스럽게 시작되고, 우측 상단 🔊 버튼으로 끄고 켤 수 있어요(끈 상태는 이 기기에 저장됨)</li>
+          <li><b>💬 채팅 · 친구</b> 왼쪽 중간의 <b>💬 채팅</b> 버튼으로 지금 이 공간(야외 정원 · 1~5관)에 있는 보호자들과 실시간 광장 대화를 나눌 수 있어요. 광장 대화는 접속한 뒤의 대화만 보여요. <b>👥 친구·톡</b> 버튼에서 친구 추가 · 1:1 톡 · 단체톡을 이용해요 (로그인 후)</li>
+          <li><b>🐾 다른 보호자 만나기</b> 같은 공간에 들어온 다른 보호자가 3D 집사 아바타로 보여요. 가까이 가거나 아바타 · 이름표를 톡 누르면 미니 프로필 카드가 열려 <b>[친구 추가]</b> · <b>[1:1 톡]</b>을 할 수 있어요</li>
+          <li><b>🔑 로그인 · 회원가입</b> 입장 화면 또는 채팅 시트에서 가입 · 로그인해요(아이디 · 비밀번호 · 닉네임 · 집사 아바타 선택). 게스트로도 정원 둘러보기 · 추모칸 등록 · 사진 보기는 그대로 무료로 쓸 수 있어요</li>
         </ul>
-        <p class="sheet-note">이 버전은 체험용 프로토타입이에요. 공양·프리미엄 안내는 실제 결제 없이 화면으로만 체험할 수 있습니다. 사진·기록은 이 기기에만 저장됩니다. <a href="./privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></p>
-        <p class="maker-foot"><span class="maker-line" aria-hidden="true"></span><span><span class="maker-by">제작</span> 원철프로그램연구소 · v1.1.3</span><span class="maker-line" aria-hidden="true"></span></p>
+        <p class="sheet-note">이 버전은 체험용 프로토타입이에요. 공양·프리미엄 안내는 실제 결제 없이 화면으로만 체험할 수 있습니다. 추모칸 사진·기록은 이 기기에만 저장돼요. 회원가입·채팅·친구 기능은 별빛 무지개다리 실시간 서버(rainbow-bridge-chat)를 사용하며, 계정 정보(아이디·닉네임·아바타)와 1:1·단체톡 메시지는 서버에 저장되고 광장 채팅은 저장되지 않아요. <a href="./privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></p>
+        <p class="maker-foot"><span class="maker-line" aria-hidden="true"></span><span><span class="maker-by">제작</span> 원철프로그램연구소 · v1.2.0</span><span class="maker-line" aria-hidden="true"></span></span></p>
       </div>
     </div>
   </section>
@@ -292,6 +412,6 @@
   </div>
 
 </div>
-<script type="module" src="./js/main.js?v=1.1.3"></script>
+<script type="module" src="./js/main.js?v=1.2.0"></script>
 </body>
 </html>

@@ -1,7 +1,9 @@
 /* ============================================================
-   별빛 무지개다리 — 3D 추모 정원 월드 (v1.1.3)
+   별빛 무지개다리 — 3D 추모 정원 월드 (v1.2.1)
    무지개다리 · 별빛 연못 · 기억의 나무 광장 · 내/샘플 추모 정원
    별빛 추모관 5개관 (1관 + 2관 온실 · 3관 한옥 · 4관 갤러리 · 5관 도서관)
+   v1.2.1 — 별빛 지기 루미 3D 모션(날갯짓·후광·기울기·호버링·발광 펄스·기쁨 한 바퀴)과
+            기억의 나무 주변 유영 · 플레이어 곁 따라다니기(시선 보간 · 나무/충돌체 클램프)
    ============================================================ */
 import * as THREE from '../vendor/three.module.min.js';
 import {
@@ -743,27 +745,51 @@ export function createWorld({ renderer }) {
   makeBench(-5.7, -13.8, Math.atan2(0 - -5.7, -15.5 - -13.8));
   makeBench(5.7, -13.8, Math.atan2(0 - 5.7, -15.5 - -13.8));
 
-  // 별빛 지기 루미 (NPC)
-  const npc = new THREE.Group(); npc.position.set(2.7, 1.2, -15.2); scene.add(npc);
+  // 별빛 지기 루미 (NPC) — v1.2.1 3D 모션(날개·후광·기울기·호버링·발광) · 기억의 나무 주변 유영/따라다니기
+  const npc = new THREE.Group(); npc.position.set(2.7, 1.2, -15.2); npc.rotation.order = 'YXZ'; scene.add(npc);
+  const lumi = {
+    x: 2.7, z: -15.2, y: 1.2, yaw: 0.2, roll: 0, pitch: 0, speed: 0,
+    orbitA: Math.atan2(-15.2 - TREE.z, 2.7 - TREE.x), orbitDir: 1,
+    followW: 0, joyT: -1, joyDur: 1.7, joyKind: '', sparkT: 1.4,
+    haloSpin: 0
+  };
+  const npcParts = { bodyMat: null, body: null, wings: [], halo: null, ringMat: null, glow: null, groundGlow: null };
   {
     const bodyMat = regLantern(new THREE.MeshStandardMaterial({ color: 0xffe9a8, emissive: 0xffc24a, emissiveIntensity: 0.9, roughness: 0.35 }), 1.2);
     const body = new THREE.Mesh(new THREE.OctahedronGeometry(0.27, 0), bodyMat); body.scale.set(1, 1.25, 1); npc.add(body);
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.032, 8, 20), new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe08a, emissiveIntensity: 0.9, roughness: 0.4 }));
-    ring.position.y = 0.44; ring.rotation.x = Math.PI / 2; npc.add(ring);
+    npcParts.body = body; npcParts.bodyMat = bodyMat;
+    // 천사 링(후광) — 살짝 기울어진 링을 그룹으로 감싸 미세 회전(세차)·기울기·상하 호흡
+    const halo = new THREE.Group(); halo.position.y = 0.44; npc.add(halo);
+    const ringMat = new THREE.MeshStandardMaterial({ color: 0xfff6d8, emissive: 0xffe08a, emissiveIntensity: 0.9, roughness: 0.4 });
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.032, 8, 20), ringMat);
+    ring.rotation.x = Math.PI / 2 + 0.2; ring.rotation.z = 0.12; halo.add(ring);
+    // 링 위 작은 별 장식 2개 — 회전이 눈에 보이도록
+    for (const a of [0, Math.PI]) {
+      const bead = new THREE.Mesh(new THREE.OctahedronGeometry(0.032, 0), new THREE.MeshStandardMaterial({ color: 0xfff3c4, emissive: 0xffe08a, emissiveIntensity: 1.1, roughness: 0.3 }));
+      bead.position.set(Math.cos(a) * 0.2, 0.0, Math.sin(a) * 0.2); ring.add(bead);
+    }
+    npcParts.halo = halo; npcParts.ringMat = ringMat;
     for (const s of [-1, 1]) {
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.032, 8, 6), new THREE.MeshStandardMaterial({ color: 0x3a2a22, roughness: 0.3 }));
       eye.position.set(s * 0.085, 0.0, 0.235); npc.add(eye);
+      // 날개 — 어깨 피벗에서 펄럭이도록 그룹으로 감쌈
+      const pivot = new THREE.Group(); pivot.position.set(s * 0.2, 0.05, -0.02); npc.add(pivot);
       const wing = new THREE.Mesh(new THREE.SphereGeometry(0.14, 10, 8), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xdfe6ff, emissiveIntensity: 0.4, transparent: true, opacity: 0.85, roughness: 0.6 }));
-      wing.position.set(s * 0.34, 0.06, -0.02); wing.scale.set(1.25, 0.7, 0.22); wing.rotation.z = s * 0.5; npc.add(wing);
+      wing.position.set(s * 0.14, 0, 0); wing.scale.set(1.25, 0.7, 0.22); wing.rotation.z = s * 0.5; pivot.add(wing);
+      npcParts.wings.push({ pivot, wing, side: s, baseY: 0.05 });
       const ch = new THREE.Mesh(new THREE.CircleGeometry(0.042, 10), new THREE.MeshBasicMaterial({ color: 0xffa3a3, transparent: true, opacity: 0.6, depthWrite: false }));
       ch.position.set(s * 0.145, -0.085, 0.205); ch.rotation.y = s * 0.6; npc.add(ch);
     }
     const smile = new THREE.Mesh(new THREE.TorusGeometry(0.045, 0.01, 6, 12, Math.PI), new THREE.MeshBasicMaterial({ color: 0x8a4a3a }));
     smile.position.set(0, -0.07, 0.245); smile.rotation.z = Math.PI; npc.add(smile);
-    const sp = makeGlowSprite(glowTex, 0xffd88a, 1.9, 0); npc.add(sp); regGlow(sp, 0.7);
-    addPool(2.7, -15.2, 2.4, 0xffd88a, 0.4, 0.05);
+    // 별빛 후광 — 등록 글로우와 별개로 opacity·scale을 직접 펄스
+    const sp = makeGlowSprite(glowTex, 0xffe08a, 2.0, 0.32); npc.add(sp);
+    npcParts.glow = sp;
+    // 발밑 지면의 은은한 별빛 웅덩이 — 루미를 따라다님
+    const gg = makeGlowSprite(glowTex, 0xffd88a, 2.4, 0.22); gg.position.set(lumi.x, 0.05, lumi.z); scene.add(gg);
+    npcParts.groundGlow = gg;
   }
-  const npcAnchor = new THREE.Vector3(2.7, 2.35, -15.2);
+  const npcAnchor = new THREE.Vector3(2.7, 2.08, -15.2);
 
   /* ══════════════ 추모칸 (플롯) ══════════════ */
   const plots = [];
@@ -1782,6 +1808,198 @@ export function createWorld({ renderer }) {
   function onBridge(x, z) { return Math.abs(x) <= 1.62 && Math.abs(z) <= BRIDGE.half - 0.1; }
 
 
+  /* ══════════════ 별빛 지기 루미 — 3D 모션 · 기억의 나무 주변 유영/따라다니기 (v1.2.1) ══════════════ */
+  const playerPos = { x: 0, z: 14.8 };
+  function setPlayerPos(x, z) { playerPos.x = x; playerPos.z = z; }
+  const LUMI = {
+    treeMin: 3.05,       // 나무 화단(반지름 2.5) + 몸 여유 — 줄기·화단 관통 방지
+    colliderPad: 0.58,   // 벤치·게시판·안내판 등 충돌체 여유
+    nearFull: 5.2,       // 이 반경 안이면 플레이어 곁을 따라다님
+    nearZero: 8.6,       // 이 반경 밖이면 나무 주변 유영으로 복귀
+    playerMin: 1.0,      // 플레이어와 너무 겹치지 않도록 최소 거리
+    yMin: 0.95, yMax: 2.05
+  };
+  function lumiPushOut(p) {
+    let dx = p.x - TREE.x, dz = p.z - TREE.z, d = Math.hypot(dx, dz);
+    if (d < LUMI.treeMin) { const k = LUMI.treeMin / (d || 1); p.x = TREE.x + dx * k; p.z = TREE.z + dz * k; }
+    for (const c of colliders) {
+      dx = p.x - c.x; dz = p.z - c.z; d = Math.hypot(dx, dz);
+      const r = c.r + LUMI.colliderPad;
+      if (d < r) { const k = r / (d || 1); p.x = c.x + dx * k; p.z = c.z + dz * k; }
+    }
+    // 나무 최소 거리 재확인
+    dx = p.x - TREE.x; dz = p.z - TREE.z; d = Math.hypot(dx, dz);
+    if (d < LUMI.treeMin) { const k = LUMI.treeMin / (d || 1); p.x = TREE.x + dx * k; p.z = TREE.z + dz * k; }
+    return p;
+  }
+  const _lumiTarget = { x: 0, z: 0 };
+  const _lumiBurst = new THREE.Vector3();
+  function updateLumi(dt, time) {
+    // 1) 플레이어가 기억의 나무 근처인지 — 가까우면 1, 멀면 0으로 부드럽게
+    const pd = Math.hypot(playerPos.x - TREE.x, playerPos.z - TREE.z);
+    const near = 1 - clamp((pd - LUMI.nearFull) / (LUMI.nearZero - LUMI.nearFull), 0, 1);
+    lumi.followW += (near - lumi.followW) * (1 - Math.exp(-dt * 2.6));
+    const w = lumi.followW;
+
+    // 2) 나무 주변 유영(순찰) — 천천히 도는 궤도 · 반지름도 숨쉬듯 변화
+    lumi.orbitA += dt * lumi.orbitDir * (0.34 + 0.10 * Math.sin(time * 0.27));
+    const orbitR = 3.55 + 0.42 * Math.sin(time * 0.37) + 0.18 * Math.sin(time * 0.91 + 0.7);
+    const ox = TREE.x + Math.cos(lumi.orbitA) * orbitR;
+    const oz = TREE.z + Math.sin(lumi.orbitA) * orbitR;
+
+    // 3) 플레이어 곁을 옆·대각선으로 오가는 목표 — 보는 화면(카메라) 기준 좌우 옆(30°~75°)을 번갈아 쓸고 다님
+    //    (나무 뒤나 화면 한가운데를 가리지 않고, 플레이어 옆·대각선을 이리저리 따라다니는 느낌)
+    const camA = Math.atan2(camera.position.x - playerPos.x, camera.position.z - playerPos.z);
+    const side = Math.sin(time * 0.17 + 0.6) >= 0 ? 1 : -1;
+    const sweepMag = 1.30 + 0.22 * Math.sin(time * 0.85 + 0.3) + 0.07 * Math.sin(time * 1.7);   // 1.01 ~ 1.59 rad — 플레이어 옆·대각선
+    const followR = 1.15 + 0.12 * Math.sin(time * 1.05 + 0.4) + 0.04 * Math.sin(time * 2.3);
+    let fx = 0, fz = 0, found = false;
+    // 후보가 나무 화단 안이면(플레이어가 나무 가까이 붙어 있을 때) 각도만 옆으로 비켜 나무 밖 자리를 찾는다
+    for (let k = 0; k <= 12 && !found; k++) {
+      const dirs = k === 0 ? [0] : [1, -1];
+      for (const sg of dirs) {
+        const a = camA + side * sweepMag + sg * k * 0.13;
+        const cx = playerPos.x + Math.cos(a) * followR, cz = playerPos.z + Math.sin(a) * followR;
+        if (Math.hypot(cx - TREE.x, cz - TREE.z) >= LUMI.treeMin + 0.12) { fx = cx; fz = cz; found = true; break; }
+      }
+    }
+    if (!found) { fx = ox; fz = oz; }
+    _lumiTarget.x = ox + (fx - ox) * w;
+    _lumiTarget.z = oz + (fz - oz) * w;
+    lumiPushOut(_lumiTarget);
+
+    // 4) 부드러운 3D 이동(뒤따라오는 스프링 느낌) · 속도
+    const px = lumi.x, pz = lumi.z;
+    const chase = 1 - Math.exp(-dt * (1.9 + w * 1.5));
+    lumi.x += (_lumiTarget.x - lumi.x) * chase;
+    lumi.z += (_lumiTarget.z - lumi.z) * chase;
+    lumiPushOut(lumi);
+    // 플레이어와 너무 겹칠 때만 살짝 옆으로 비켜냄(나무 밖자리로)
+    {
+      let dx = lumi.x - playerPos.x, dz = lumi.z - playerPos.z; const pd2 = Math.hypot(dx, dz);
+      if (pd2 < LUMI.playerMin) {
+        const r = pd2 > 0.01 ? LUMI.playerMin / pd2 : 1, nx = playerPos.x + (pd2 > 0.01 ? dx : 1) * r, nz = playerPos.z + (pd2 > 0.01 ? dz : 0) * r;
+        if (Math.hypot(nx - TREE.x, nz - TREE.z) >= LUMI.treeMin) { lumi.x = nx; lumi.z = nz; }
+        else {
+          // 나무 쪽은 막혔으로 접선 방향 중 나무에서 더 먼 쪽으로 미끄러짐
+          const tx = -(dz / (pd2 || 1)), tz = dx / (pd2 || 1);
+          const a1x = playerPos.x + tx * LUMI.playerMin, a1z = playerPos.z + tz * LUMI.playerMin;
+          const a2x = playerPos.x - tx * LUMI.playerMin, a2z = playerPos.z - tz * LUMI.playerMin;
+          if (Math.hypot(a1x - TREE.x, a1z - TREE.z) >= Math.hypot(a2x - TREE.x, a2z - TREE.z)) { lumi.x = a1x; lumi.z = a1z; } else { lumi.x = a2x; lumi.z = a2z; }
+        }
+      }
+    }
+    const vx = (lumi.x - px) / dt, vz = (lumi.z - pz) / dt;
+    const instSpeed = Math.hypot(vx, vz);
+    lumi.speed += (instSpeed - lumi.speed) * Math.min(1, dt * 5);
+
+    // 5) 높이 — 상하 호버링 바운스 + 기쁨 모션 상승 + 안전 높이 클램프
+    let joy = 0, joySpin = 0;
+    if (lumi.joyT >= 0) {
+      lumi.joyT += dt;
+      const t = clamp(lumi.joyT / lumi.joyDur, 0, 1);
+      joy = Math.sin(Math.PI * t);                       // 0→1→0 부드러운 상승
+      joySpin = (1 - Math.pow(1 - t, 2.2)) * TAU;        // ease-out — 한 바퀴 회전
+      if (lumi.joyT >= lumi.joyDur) { lumi.joyT = -1; joy = 0; joySpin = 0; }
+    }
+    const hover = 1.16 + Math.sin(time * 1.9) * 0.10 + Math.sin(time * 3.1 + 0.6) * 0.035;
+    lumi.y += ((hover + joy * 0.42) - lumi.y) * (1 - Math.exp(-dt * 8));
+    lumi.y = clamp(lumi.y, LUMI.yMin, LUMI.yMax + 0.45);
+
+    // 6) 시선(yaw) — 이동 방향을 향하되 플레이어가 가까우면 플레이어를 부드럽게 바라봄
+    const lookA = Math.atan2(playerPos.x - lumi.x, playerPos.z - lumi.z);
+    const travelA = instSpeed > 0.12 ? Math.atan2(vx, vz) : lumi.yaw;
+    const faceW = w * (instSpeed > 0.5 ? 0.68 : 0.94);
+    const desiredYaw = travelA + (((lookA - travelA + Math.PI * 3) % TAU) - Math.PI) * faceW;
+    const prevYaw = lumi.yaw;
+    lumi.yaw += (((desiredYaw - lumi.yaw + Math.PI * 3) % TAU) - Math.PI) * (1 - Math.exp(-dt * 4.2));
+    const dyaw = lumi.yaw - prevYaw;
+    const yawRate = dyaw / Math.max(dt, 0.0001);
+
+    // 7) 별 몸체 3D 기울기(banking · pitch) — 회전 방향으로 기울고 속도만큼 앞으로 숙임
+    const targetRoll = clamp(-yawRate * 0.30, -0.42, 0.42) * (0.35 + Math.min(0.65, lumi.speed * 0.45));
+    const targetPitch = clamp(0.06 + lumi.speed * 0.11, 0, 0.34) - joy * 0.12;
+    const kTilt = 1 - Math.exp(-dt * 5);
+    lumi.roll += (targetRoll - lumi.roll) * kTilt;
+    lumi.pitch += (targetPitch - lumi.pitch) * kTilt;
+
+    // 8) 3D 그룹에 적용
+    npc.position.set(lumi.x, lumi.y, lumi.z);
+    npc.rotation.y = lumi.yaw + joySpin;
+    npc.rotation.x = lumi.pitch + Math.sin(time * 1.7 + 0.5) * 0.035;
+    npc.rotation.z = lumi.roll + Math.sin(time * 1.3) * 0.05;
+    npcAnchor.set(lumi.x, lumi.y + 0.88, lumi.z);
+
+    // 9) 별 몸체 — 숨쉬는 스케일 · 살짝 비틀림 · 발광 펄스
+    const pulse = 0.5 + 0.5 * Math.sin(time * 2.5);
+    npcParts.body.rotation.y = Math.sin(time * 0.95) * 0.28;
+    npcParts.body.rotation.x = Math.sin(time * 1.2 + 0.4) * 0.10;
+    const bs = 1 + 0.035 * pulse + joy * 0.10;
+    npcParts.body.scale.set(bs, 1.25 * (1 + 0.045 * Math.sin(time * 2.1 + 0.6)) * (1 + joy * 0.08), bs);
+    npcParts.bodyMat.emissiveIntensity = 1.2 * cur.lantern * (0.82 + 0.22 * pulse + joy * 0.7);
+
+    // 10) 양 날개 펄럭임 — sin 파형 + 이동 속도·기쁨에 따른 박자 변화
+    const flapRate = 4.8 + Math.min(5.5, lumi.speed * 3.4) + joy * 5.5;
+    const flapAmp = 0.42 + Math.min(0.25, lumi.speed * 0.10) + joy * 0.26;
+    for (const wd of npcParts.wings) {
+      const s = wd.side;
+      const beat = Math.sin(time * flapRate + (s > 0 ? 0 : 0.35));
+      wd.pivot.rotation.z = s * (0.32 + beat * flapAmp);
+      wd.pivot.rotation.y = -s * (0.08 + beat * 0.12);
+      wd.pivot.position.y = wd.baseY + beat * 0.03;
+      wd.wing.scale.set(1.25 * (1 + 0.05 * beat), 0.7, 0.22);
+    }
+
+    // 11) 천사 링(후광) — 미세 회전(세차) · 기울기 · 상하 호흡 · 발광
+    lumi.haloSpin += dt * (0.85 + joy * 5.0);
+    npcParts.halo.rotation.y = lumi.haloSpin;
+    npcParts.halo.rotation.x = Math.sin(time * 1.15) * 0.10;
+    npcParts.halo.rotation.z = Math.cos(time * 0.9) * 0.09;
+    npcParts.halo.position.y = 0.44 + Math.sin(time * 2.2) * 0.045 + joy * 0.06;
+    npcParts.ringMat.emissiveIntensity = 0.85 + 0.35 * pulse + joy * 1.1;
+
+    // 12) 별빛 후광 · 발밑 별빛 웅덩이 — 은은한 발광 펄스(기쁨 때 더 밝게)
+    const gPulse = 0.30 + 0.10 * Math.sin(time * 2.4) + joy * 0.6;
+    const glowScale = 2.0 + 0.22 * Math.sin(time * 2.0) + joy * 0.9;
+    npcParts.glow.scale.set(glowScale, glowScale, 1);
+    npcParts.glow.material.opacity = clamp(gPulse * (0.45 + 0.65 * cur.glow), 0, 1);
+    npcParts.groundGlow.position.set(lumi.x, 0.05, lumi.z);
+    const gs = 2.3 + 0.2 * Math.sin(time * 1.6 + 0.5) + joy * 0.8;
+    npcParts.groundGlow.scale.set(gs, gs, 1);
+    npcParts.groundGlow.material.opacity = clamp((0.24 + 0.07 * Math.sin(time * 1.5) + joy * 0.25) * (0.35 + 0.75 * cur.glow), 0, 1);
+
+    // 13) 기억의 나무 주변 반짝이 — 루미 주변에 가끔 작은 별가루(성능 부담 없음)
+    lumi.sparkT -= dt;
+    if (lumi.sparkT <= 0) {
+      lumi.sparkT = 1.6 + Math.random() * 2.2;
+      _lumiBurst.set(lumi.x + (Math.random() - 0.5) * 0.6, lumi.y + 0.15, lumi.z + (Math.random() - 0.5) * 0.6);
+      fxStar.burst(_lumiBurst, { count: 3, colors: [0xffe08a, 0xfff3c4, 0xffffff], speed: 0.22, up: 0.5, size: 0.15, life: 1.6, radius: 0.35 });
+    }
+    // 별 열매 은은한 반짝임 (applyLook 이후 덮어쓰기)
+    fruitMat.emissiveIntensity = cur.starFruit * (0.86 + 0.14 * Math.sin(time * 1.2));
+  }
+  function npcCelebrate(kind = 'wish') {
+    lumi.joyT = 0; lumi.joyDur = kind === 'wish' ? 1.75 : 1.45; lumi.joyKind = kind;
+    _lumiBurst.set(lumi.x, lumi.y + 0.15, lumi.z);
+    fxStar.burst(_lumiBurst, { count: 14, colors: [0xffe08a, 0xfff3c4, 0xc9b0ff, 0xffffff], speed: 0.7, up: 1.5, size: 0.21, life: 2.2, radius: 0.3 });
+  }
+  function lumiState() {
+    return {
+      x: +lumi.x.toFixed(2), y: +lumi.y.toFixed(2), z: +lumi.z.toFixed(2),
+      yaw: +lumi.yaw.toFixed(3), roll: +lumi.roll.toFixed(3), pitch: +lumi.pitch.toFixed(3),
+      speed: +lumi.speed.toFixed(2), followW: +lumi.followW.toFixed(2),
+      distTree: +Math.hypot(lumi.x - TREE.x, lumi.z - TREE.z).toFixed(2),
+      distPlayer: +Math.hypot(lumi.x - playerPos.x, lumi.z - playerPos.z).toFixed(2),
+      playerTreeDist: +Math.hypot(playerPos.x - TREE.x, playerPos.z - TREE.z).toFixed(2),
+      joy: lumi.joyT >= 0, joyT: +Math.max(0, lumi.joyT).toFixed(2), joyKind: lumi.joyKind,
+      wingAngle: +npcParts.wings[0].pivot.rotation.z.toFixed(3),
+      haloSpin: +lumi.haloSpin.toFixed(2), haloY: +npcParts.halo.position.y.toFixed(3),
+      glowOpacity: +(npcParts.glow.material.opacity || 0).toFixed(3),
+      bubbleAnchor: [+npcAnchor.x.toFixed(2), +npcAnchor.y.toFixed(2), +npcAnchor.z.toFixed(2)],
+      tree: [TREE.x, TREE.z]
+    };
+  }
+
   /* ══════════════ 업데이트 ══════════════ */
   function update(dt, time) {
     if (target) {
@@ -1829,10 +2047,8 @@ export function createWorld({ renderer }) {
         if (p >= 1) { l.scale.setScalar(1); delete l.userData.pop; }
       }
     }
-    // NPC
-    npc.position.y = 1.2 + Math.sin(time * 1.7) * 0.12;
-    npc.rotation.y = Math.sin(time * 0.6) * 0.45 + 0.2;
-    npcAnchor.set(npc.position.x, npc.position.y + 1.15, npc.position.z);
+    // 별빛 지기 루미 — 3D 모션 · 기억의 나무 주변 유영 · 플레이어 따라다니기 (v1.2.1)
+    updateLumi(dt, time);
     // 하늘 구름
     for (const c of skyClouds) c.g.position.x = c.x + Math.sin(time * 0.04 * c.speed * 10 + c.phase) * 4.5;
     // 구름 (다리 끝) — 아주 느리게 숨쉬듯
@@ -1944,6 +2160,7 @@ export function createWorld({ renderer }) {
     setTime, getTimeMode: () => mode,
     canStand, heightAt, onBridge, update, applyLook,
     plots, plotsById, refreshBoards, addWishLantern, npc, npcAnchor, TREE,
+    setPlayerPos, npcCelebrate, lumiState,
     niches, nicheById, pairedById, interactables: [...plots, ...niches], isInsideHall, hallAt, halls: HALL_META, HALL, seats,
     burst, setFxScale, addGlow, addPool, addCollider, colliders,
     onPath, BRIDGE, LAMP_POS, PATH_DISCS, PATH_SEGS,

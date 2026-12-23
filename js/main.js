@@ -1,7 +1,7 @@
 /* ============================================================
-   별빛 무지개다리 — 메인 컨트롤러 (v1.1.3)
+   별빛 무지개다리 — 메인 컨트롤러 (v1.2.1)
    입장 · 3D 정원 조작 · 추모칸 등록 · 공양 · 소원등 · 위로 한마디
-   v1.1.3: 사진 확대 보기(라이트박스) · 첫 제스처 배경음악 자동 페이드인
+   v1.2.1: 별빛 지기 루미 3D 모션 · 기억의 나무 주변 유영/플레이어 따라다니기
    ============================================================ */
 import * as THREE from '../vendor/three.module.min.js';
 import {
@@ -328,7 +328,7 @@ let npcBubble = null;
 function initLabels() {
   playerLabel = { el: makeLabel('nlabel--me', '🐾 집사'), pos: () => _lv.set(player.x, world.heightAt(player.x, player.z) + 2.02, player.z), maxDist: 40, always: true };
   labelItems.push(playerLabel);
-  npcLabel = { el: makeLabel('nlabel--npc', '🌟 별빛 지기 루미'), pos: () => world.npcAnchor, maxDist: 26 };
+  npcLabel = { el: makeLabel('nlabel--npc', '🌟 별빛 지기 루미'), pos: () => world.npcAnchor, maxDist: 26, clamp: true, noClash: true };
   labelItems.push(npcLabel);
   npcBubble = document.createElement('div');
   npcBubble.className = 'npc-bubble is-hidden';
@@ -378,10 +378,14 @@ function updateLabels() {
     // 빈 추모칸 · 프리미엄 라벨은 가까이 갔을 때만 (멀리서 겹쳐 보이지 않게)
     if (!it.always && it.plot && !it.indoor && (it.plot.kind === 'premium' || (it.plot.kind === 'mine' && !it.plot.pet))) maxDist = 11.5;
     if (behind || off || wrongSide || dist > maxDist) { it.el.classList.add('nlabel--hidden'); continue; }
-    const lx = (_pv.x * 0.5 + 0.5) * w, ly = (-_pv.y * 0.5 + 0.5) * h;
+    const lx0 = (_pv.x * 0.5 + 0.5) * w, ly0 = (-_pv.y * 0.5 + 0.5) * h;
+    // NPC 이름표는 화면 가장자리에서도 잘리지 않게 안쪽으로 살짝 붙잡아 둔다
+    const lw = (it.el.offsetWidth || 96) / 2;
+    const lx = it.clamp ? Math.min(Math.max(lx0, lw + 8), w - lw - 8) : lx0;
+    const ly = it.clamp ? Math.min(Math.max(ly0, 56), h - 12) : ly0;
     // 라벨 겹침 완화 — 이미 놓인 라벨과 실제 폭·높이가 겹치면 잠시 숨김 (넓은 시야에서도 글자가 겹치지 않게)
     const hw = ((it.el.offsetWidth || 96) / 2) + 5, hh = 16;
-    if (!it.always) {
+    if (!it.always && !it.noClash) {
       let clash = false;
       for (const q of placed) { if (Math.abs(q.x - lx) < q.hw + hw && Math.abs(q.y - ly) < q.hh + hh) { clash = true; break; } }
       if (clash) { it.el.classList.add('nlabel--hidden'); continue; }
@@ -401,8 +405,11 @@ function updateLabels() {
       if (behind) npcBubble.classList.add('is-hidden');
       else {
         npcBubble.classList.remove('is-hidden');
-        npcBubble.style.left = ((_pv.x * 0.5 + 0.5) * w).toFixed(1) + 'px';
-        npcBubble.style.top = ((-_pv.y * 0.5 + 0.5) * h).toFixed(1) + 'px';
+        const bw = (npcBubble.offsetWidth || 200) / 2;
+        const bx = Math.min(Math.max((_pv.x * 0.5 + 0.5) * w, bw + 8), w - bw - 8);
+        const by = Math.min(Math.max((-_pv.y * 0.5 + 0.5) * h, 120), h - 60);
+        npcBubble.style.left = bx.toFixed(1) + 'px';
+        npcBubble.style.top = by.toFixed(1) + 'px';
         npcBubble.textContent = npcLine;
       }
     }
@@ -1509,6 +1516,7 @@ function startWishHang(wish) {
         chime('wish'); vibrate([10, 30, 14]);
         toast('🌟 소원등이 기억의 나무에 달렸어요', 2600);
         setNpcLine('소중한 소원이 별빛으로 남았어요. 기억의 나무가 더 환해졌어요 🌟');
+        world.npcCelebrate('wish');
       }
     });
   };
@@ -1565,6 +1573,7 @@ function postComfort() {
     const list = $('#comfortList'); if (list) list.scrollTop = 0;
     setNpcLine(reply, 8000);
     chime('reply');
+    world.npcCelebrate('comfort');
   }, 750);
 }
 
@@ -2331,6 +2340,7 @@ function tick(now) {
 
   if (started) {
     updatePlayer(dt);
+    world.setPlayerPos(player.x, player.z);
     updateCamera(dt);
     zoneCheckT += dt;
     if (zoneCheckT > 0.25) { zoneCheckT = 0; setZoneChip(zoneNameAt(player.x, player.z)); }
@@ -2502,6 +2512,10 @@ window.__rb = {
   },
   closeLightbox: () => { closeLightbox(); return window.__rb.lightbox(); },
   hallAt: () => { const h = world.hallAt(player.x, player.z); return h ? h.id : null; },
+  /* v1.2.1 별빛 지기 루미 3D 모션 · 추적 검증 훅 */
+  simTime: () => clockTime,
+  lumi: () => world.lumiState(),
+  celebrate: (kind) => { world.npcCelebrate(kind || 'wish'); return world.lumiState(); },
   /* v1.2.0 실시간 서버 연동 디버그 · 검증 훅 */
   net: () => (net ? net.debug() : null),
   social: () => (social ? social.debug() : null),

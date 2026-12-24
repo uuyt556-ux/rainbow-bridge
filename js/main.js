@@ -272,7 +272,7 @@ function syncSoundUi() {
 }
 function unlockMusic(fadeSec = 2.0) {
   if (!state.sound) { syncSoundUi(); return; }
-  music.kick(fadeSec);
+  music.unlock(fadeSec);   // 첫 사용자 제스처에서만 재생 시작 (userActivated)
   syncSoundUi();
 }
 /* 첫 사용자 제스처(어느 것이든 한 번)에서 잠긴 오디오를 즉시 깨운다 */

@@ -21,6 +21,7 @@ export function createAmbientMusic() {
   let audio = null, dead = false, lastError = '';
   let enabled = true;
   let wantPlaying = false;    // 사용자가 음악을 원하는 상태(ON)
+  let userActivated = false;  // 첫 사용자 제스처를 받았는가 (자동재생 정책: 볼륨 0은 '뮤트'로 간주되어 제스처 없이도 재생될 수 있으므로 게이트)
   let hiddenPaused = false;   // 탭이 숨겨져서 일시정지한 경우
   let fadeTimer = null;
   let fadeInSec = FADE_IN_SEC;
@@ -42,7 +43,7 @@ export function createAmbientMusic() {
         lastError = (audio && audio.error && audio.error.code) || 'load';
         dead = true; stopFade();
       });
-      audio.addEventListener('loadedmetadata', () => { if (enabled && wantPlaying && audio.paused) tryPlay(); });
+      audio.addEventListener('loadedmetadata', () => { if (enabled && wantPlaying && userActivated && audio.paused) tryPlay(); });
       audio.src = BGM_SRC;
       return audio;
     } catch (e) { dead = true; audio = null; return null; }
@@ -64,7 +65,7 @@ export function createAmbientMusic() {
   }
 
   function tryPlay() {
-    if (!audio || dead || !enabled || !wantPlaying) return;
+    if (!audio || dead || !enabled || !wantPlaying || !userActivated) return;
     if (!audio.paused) return;
     try {
       const p = audio.play();
@@ -94,7 +95,7 @@ export function createAmbientMusic() {
     return getState();
   }
 
-  function unlock() { return kick(FADE_IN_SEC); }
+  function unlock(fadeSec) { userActivated = true; return kick(fadeSec || FADE_IN_SEC); }
 
   function setEnabled(v) {
     enabled = !!v;
@@ -114,7 +115,7 @@ export function createAmbientMusic() {
     if (!audio || dead) return;
     try {
       if (visible) {
-        if (enabled && (hiddenPaused || wantPlaying) && audio.paused) { hiddenPaused = false; tryPlay(); }
+        if (enabled && userActivated && (hiddenPaused || wantPlaying) && audio.paused) { hiddenPaused = false; tryPlay(); }
       } else if (!audio.paused) {
         stopFade(); hiddenPaused = true; audio.pause();
       }
@@ -127,7 +128,7 @@ export function createAmbientMusic() {
     return {
       mode: 'mp3', supported: typeof window !== 'undefined' && typeof window.Audio === 'function',
       created: !!audio, state: playing ? 'running' : (audio ? 'suspended' : 'none'),
-      enabled, started: playing, playing, loop: audio ? !!audio.loop : false,
+      enabled, started: playing, playing, loop: audio ? !!audio.loop : false, activated: userActivated,
       src: audio ? (audio.currentSrc || audio.src) : BGM_SRC,
       currentTime: audio ? +audio.currentTime.toFixed(2) : 0, duration: dur,
       volume: audio ? +audio.volume.toFixed(3) : 0, target: TARGET_VOL,

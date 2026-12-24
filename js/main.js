@@ -1,28 +1,29 @@
 /* ============================================================
-   별빛 무지개다리 — 메인 컨트롤러 (v1.2.2)
+   별빛 무지개다리 — 메인 컨트롤러 (v1.2.3)
    입장 · 3D 정원 조작 · 추모칸 등록 · 공양 · 소원등 · 위로 한마디
+   v1.2.3: 꽃 · 간식 · 꾸미기 용품 20종(1,000~3,000원) 카테고리 탭 · 3D 선반 배치 · 추모칸 꾸미기 연동
    v1.2.2: 3관 스타라이트 화이트관 화이트 리모델링 · 앞쪽 현판 교체
    v1.2.1: 별빛 지기 루미 3D 모션 · 기억의 나무 주변 유영/플레이어 따라다니기
    ============================================================ */
 import * as THREE from '../vendor/three.module.min.js';
 import {
   APP_NAME, APP_MAKER, APP_VERSION, AVATARS, NICK_PRESETS, SPECIES, SPECIES_ORDER, ZONES, TIME_MODES,
-  OFFERS, OFFER_MAP, OFFER_LINES, SAMPLE_PETS, GUARDIAN_NOTES, NPC_GREETINGS, NPC_REPLIES,
+  OFFERS, OFFER_CATS, OFFER_CAT_MAP, OFFER_MAP, OFFER_LINES, SAMPLE_PETS, GUARDIAN_NOTES, NPC_GREETINGS, NPC_REPLIES,
   NPC_KEYWORD_REPLIES, WISH_COLORS, PREMIUM_PLANS, SYMBOLS, SYMBOL_MAP, normalizeOfferKind
-} from './data.js';
+} from './data.js?v=1.2.3';
 import {
   loadState, saveState, savePhoto, loadPhoto, deletePhoto, compressPhoto, loadImage, upcomingEvents, fmtKo, fmtKoLong, ageText, todayStr
-} from './store.js';
-import { createWorld } from './world.js';
-import { createGuardian } from './avatar.js';
-import { createProp } from './props.js';
-import { hexCss, drawNichePhoto, drawMiniCard, MINI_CARDS } from './art.js';
-import { createAmbientMusic } from './music.js';
-import { avatarSvg } from './avatarsvg.js';
-import { CHAT_API, loadSession, saveSession, saveSessionUser, clearSession, authMe, authSetAvatar, authLogout } from './auth.js';
-import { createNet, ZONE_LABELS } from './net.js';
-import { createSocial } from './social.js';
-import { createAuthUi } from './authui.js';
+} from './store.js?v=1.2.3';
+import { createWorld } from './world.js?v=1.2.3';
+import { createGuardian } from './avatar.js?v=1.2.3';
+import { createProp } from './props.js?v=1.2.3';
+import { hexCss, drawNichePhoto, drawMiniCard, MINI_CARDS } from './art.js?v=1.2.3';
+import { createAmbientMusic } from './music.js?v=1.2.3';
+import { avatarSvg } from './avatarsvg.js?v=1.2.3';
+import { CHAT_API, loadSession, saveSession, saveSessionUser, clearSession, authMe, authSetAvatar, authLogout } from './auth.js?v=1.2.3';
+import { createNet, ZONE_LABELS } from './net.js?v=1.2.3';
+import { createSocial } from './social.js?v=1.2.3';
+import { createAuthUi } from './authui.js?v=1.2.3';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -789,6 +790,7 @@ const DECOR_DEFS = {
   ] }
 };
 let decorSlot = null;
+let decorCat = 'all';
 function decorFor(slot) {
   if (!state.decor || typeof state.decor !== 'object') state.decor = {};
   if (!state.decor[slot]) state.decor[slot] = { flower: null, snack: null, frame: null };
@@ -1282,20 +1284,30 @@ function gotoPetPlace(slot) {
   }, 240);
 }
 
-/* ══════════════ 추모칸 꾸미기 (꽃 · 간식 · 사진액자) ══════════════ */
-function renderDecorSheet() {
+/* ══════════════ 추모칸 꾸미기 (꽃 · 간식 · 사진액자 · 용품) ══════════════ */
+function renderDecorSheet(resetScroll = false) {
   const slot = decorSlot; const pet = myPet(slot); const body = $('#decorBody');
   if (!body || !pet) return;
   const d = decorFor(slot);
   const pid = petPlaceId(pet);
   const extraUrl = decorExtraUrls.get(slot) || null;
   const mainUrl = photoData.get(petIdForSlot(slot)) || null;
+  const tabs = $('#decorTabs');
+  if (tabs) {
+    tabs.innerHTML = offerTabsHTML(decorCat, 'data-decor-tab');
+    tabs.querySelectorAll('[data-decor-tab]').forEach((b) => b.addEventListener('click', () => {
+      decorCat = b.getAttribute('data-decor-tab');
+      renderDecorSheet(true); chime('click'); vibrate(6);
+    }));
+  }
+  const showFree = (cat) => decorCat === 'all' || (decorCat === 'flower' && cat === 'flower') || (decorCat === 'snack' && cat === 'snack') || (decorCat === 'decor' && cat === 'frame');
+  const priced = decorCat === 'all' ? OFFERS : OFFERS.filter((o) => o.cat === decorCat);
   const sec = (cat) => {
     const def = DECOR_DEFS[cat];
     const cur = d[cat] || null;
     return `
       <section class="decor-sec">
-        <div class="decor-head"><b>${def.label}</b><span>${esc(def.hint)}</span></div>
+        <div class="decor-head"><b>${def.label}</b><span>무료 기본 꾸미기 · ${esc(def.hint)}</span></div>
         <div class="decor-opts">
           ${def.options.map((o) => `<button type="button" class="decor-opt ${cur === o.id ? 'is-on' : ''}" data-decor-cat="${cat}" data-decor-id="${o.id}" aria-pressed="${cur === o.id}"><span class="decor-emoji" aria-hidden="true">${o.emoji}</span><span class="decor-name">${esc(o.label)}</span></button>`).join('')}
           <button type="button" class="decor-opt decor-opt--none ${cur ? '' : 'is-on'}" data-decor-cat="${cat}" data-decor-id="" aria-pressed="${!cur}"><span class="decor-emoji" aria-hidden="true">🚫</span><span class="decor-name">놓지 않기</span></button>
@@ -1316,20 +1328,32 @@ function renderDecorSheet() {
       </section>`;
   };
   const curCount = ['flower', 'snack', 'frame'].filter((k) => d[k]).length;
+  const placed = Array.isArray(state.offerings[petIdForSlot(slot)]) ? Math.min(3, state.offerings[petIdForSlot(slot)].length) : 0;
   body.innerHTML = `
-    <p class="sheet-lead">🎀 <b>${esc(pet.name)}</b>의 추모칸 선반을 꾸며 보세요. 고른 소품은 1~5관 추모칸과 정원 추모칸에 함께 놓이고, 이 기기에 자동 저장돼요.</p>
-    <p class="decor-place">📍 ${placeIconOf(pid)} ${esc(placeNameOf(pid))} · 놓은 소품 ${curCount}/3</p>
-    ${sec('flower')}${sec('snack')}${sec('frame')}
+    <p class="sheet-lead">🎀 <b>${esc(pet.name)}</b>의 추모칸 선반을 꾸며 보세요. 고른 소품·용품은 1~5관 추모칸과 정원 추모칸에 함께 놓이고, 이 기기에 자동 저장돼요.</p>
+    <p class="decor-place">📍 ${placeIconOf(pid)} ${esc(placeNameOf(pid))} · 꾸미기 ${curCount}/3 · 용품 ${placed}/3</p>
+    ${showFree('flower') ? sec('flower') : ''}${showFree('snack') ? sec('snack') : ''}${showFree('frame') ? sec('frame') : ''}
+    <section class="decor-sec decor-sec--shop">
+      <div class="decor-head"><b>🎁 ${offerCatLabel(decorCat)} 용품</b><span>1,000원 ~ 3,000원 · 체험</span></div>
+      <div class="offer-grid">${priced.map(offerCardHTML).join('')}</div>
+      <p class="sheet-note offer-note">※ 현재 체험 모드(실제 결제 없이 바로 놓아볼 수 있어요) — 고르면 ${esc(pet.name)}의 추모칸 선반에 바로 올라가요. 선반에는 최근 3개까지 놓여요.</p>
+    </section>
     <div class="decor-foot">
       <button type="button" class="mini-btn" id="decorGotoBtn">📍 바로 찾아가기</button>
       <button type="button" class="primary-btn primary-btn--sm" data-close="decorSheet">다 됐어요</button>
     </div>
     <p class="sheet-note">바꾼 내용은 바로 저장돼요. 골라 둔 소품을 다시 누르면 그 소품을 치울 수 있어요.</p>`;
+  if (resetScroll) body.scrollTop = 0;
   body.querySelectorAll('[data-decor-cat]').forEach((b) => b.addEventListener('click', () => {
     const cat = b.getAttribute('data-decor-cat'), oid = b.getAttribute('data-decor-id') || null;
     const cur = d[cat];
     d[cat] = (cur === oid) ? null : oid;
     saveState(state); applyDecorSlot(slot); renderDecorSheet(); chime('click'); vibrate(6);
+  }));
+  body.querySelectorAll('[data-offer]').forEach((b) => b.addEventListener('click', () => {
+    const kind = b.getAttribute('data-offer');
+    closeSheet('decorSheet');
+    startOfferingForPet(slot, kind);
   }));
   const fileInput = $('#decorPhotoInput'); const pbtn = $('#decorPhotoBtn');
   if (pbtn && fileInput) pbtn.addEventListener('click', () => fileInput.click());
@@ -1358,16 +1382,34 @@ function openDecorSheet(slot) {
   const pet = myPet(slot);
   if (!pet) { toast('먼저 우리 아이 추모칸을 등록해 주세요 🐾'); return; }
   decorSlot = Number(slot);
+  decorCat = 'all';
   decorFor(decorSlot);
-  renderDecorSheet();
+  renderDecorSheet(true);
   openSheet('decorSheet');
   chime('click');
 }
 
-/* ══════════════ 공양 (마음 전하기) ══════════════ */
+/* ══════════════ 공양 · 꽃 · 간식 · 꾸미기 용품 (v1.2.3) ══════════════ */
 let offerPlot = null;
+let offerCat = 'all';
+function offerCatLabel(id) { const c = OFFER_CAT_MAP[id] || OFFER_CAT_MAP.all; return `${c.icon} ${c.label}`; }
+function offerCount(id) { return id === 'all' ? OFFERS.length : OFFERS.filter((o) => o.cat === id).length; }
+function offerTabsHTML(active, attr) {
+  return OFFER_CATS.map((c) => `<button type="button" class="sheet-tab ${c.id === active ? 'is-on' : ''}" role="tab" aria-selected="${c.id === active ? 'true' : 'false'}" ${attr}="${c.id}">${c.icon} ${esc(c.label)} <span class="tab-count">${offerCount(c.id)}</span></button>`).join('');
+}
+function offerCardHTML(o) {
+  const c = OFFER_CAT_MAP[o.cat] || OFFER_CAT_MAP.decor;
+  return `
+        <button type="button" class="offer-opt offer-opt--${o.cat}" data-offer="${o.id}" data-cat="${o.cat}">
+          <span class="offer-top"><span class="offer-ico" aria-hidden="true">${o.icon}</span><span class="offer-tag offer-tag--${o.cat}">${c.icon} ${esc(c.label)}</span></span>
+          <span class="offer-name">${esc(o.name)}</span>
+          <span class="offer-desc">${esc(o.desc)}</span>
+          <span class="offer-price">${o.price.toLocaleString('ko-KR')}원<small>체험</small></span>
+        </button>`;
+}
 function openOfferSheet(plot) {
   offerPlot = plot;
+  offerCat = 'all';
   renderOfferSheet();
   openSheet('offerSheet');
 }
@@ -1380,29 +1422,35 @@ function renderOfferSheet() {
   if (pet.crossed) bits.push('🌈 ' + fmtKo(pet.crossed));
   const age = ageText(pet); if (age) bits.push(age);
   $('#offerTitle').textContent = `💐 ${pet.name}에게 마음 전하기`;
+  const tabs = $('#offerTabs');
+  if (tabs) {
+    tabs.innerHTML = offerTabsHTML(offerCat, 'data-offer-tab');
+    tabs.querySelectorAll('[data-offer-tab]').forEach((b) => b.addEventListener('click', () => {
+      offerCat = b.getAttribute('data-offer-tab');
+      renderOfferSheet(); chime('click'); vibrate(6);
+    }));
+  }
   const letter = (pet.letter || '').trim();
   const thumb = plot.pet ? (photoData.get(plot.id) || (plot._photoImg && plot._photoImg.src) || defaultNicheArtUrl(pet)) : '';
-  $('#offerBody').innerHTML = `
+  const list = offerCat === 'all' ? OFFERS : OFFERS.filter((o) => o.cat === offerCat);
+  const placed = Array.isArray(state.offerings[plot.id]) ? Math.min(3, state.offerings[plot.id].length) : 0;
+  const body = $('#offerBody');
+  body.innerHTML = `
     <div class="offer-pet">
       ${thumb ? `<button type="button" class="offer-photo" id="offerPhotoBtn" aria-label="${esc(pet.name)} 사진 크게 보기" title="눌러서 크게 보기"><img src="${thumb}" alt=""><span class="offer-photo-zoom" aria-hidden="true">🔍</span></button>` : `<span class="offer-pet-ico" aria-hidden="true">${sp.emoji}</span>`}
       <div><div class="offer-pet-name">${esc(pet.name)}</div><div class="offer-pet-meta">${bits.join(' · ')}</div></div>
     </div>
     ${letter ? `<div class="offer-letter"><b>💌 ${esc(pet.name)}에게 남긴 추모 편지</b>${esc(letter)}</div>` : ''}
-    <p class="form-label" style="margin-bottom:8px">어떤 마음으로 다가갈까요?</p>
+    <div class="offer-head-row"><p class="form-label">${offerCat === 'all' ? '어떤 꽃 · 간식 · 꾸미기 용품을 올릴까요?' : `${offerCatLabel(offerCat)} 용품을 골라 보세요`}</p><span class="offer-placed">선반에 ${placed}/3</span></div>
     <div class="offer-grid">
-      ${OFFERS.map((o) => `
-        <button type="button" class="offer-opt" data-offer="${o.id}">
-          <span class="offer-ico" aria-hidden="true">${o.icon}</span>
-          <span class="offer-name">${esc(o.name)}</span>
-          <span class="offer-desc">${esc(o.desc)}</span>
-          <span class="offer-price">${o.price.toLocaleString('ko-KR')}원<small>소액 공양 · 체험</small></span>
-        </button>`).join('')}
+      ${list.map(offerCardHTML).join('')}
     </div>
     ${plot.kind === 'mine' ? `<div class="offer-actions"><button type="button" class="mini-btn" id="offerEditBtn">✏️ 사진 · 추모 편지 수정하기</button>${plot.pet ? '<button type="button" class="mini-btn" id="offerDecorBtn">🎀 추모칸 꾸미기</button>' : ''}</div>` : ''}
-    <p class="sheet-note">프로토타입 체험 — 실제 결제는 이루어지지 않아요. 선택하시면 아이 곁으로 걸어가 마음을 올려요.</p>`;
+    <p class="sheet-note offer-note">※ 현재 체험 모드(실제 결제 없이 바로 놓아볼 수 있어요) — 고르면 아이 곁으로 걸어가 추모칸 선반에 올려요. 선반에는 최근 3개까지 놓여요.</p>`;
+  body.scrollTop = 0;
   const opb = $('#offerPhotoBtn');
   if (opb) opb.addEventListener('click', () => { openLightboxForPlot(plot, 'main'); });
-  $('#offerBody').querySelectorAll('[data-offer]').forEach((b) => b.addEventListener('click', () => {
+  body.querySelectorAll('[data-offer]').forEach((b) => b.addEventListener('click', () => {
     const kind = b.getAttribute('data-offer');
     closeSheet('offerSheet');
     startOffering(plot, kind);
@@ -1412,8 +1460,25 @@ function renderOfferSheet() {
   const db = $('#offerDecorBtn');
   if (db) db.addEventListener('click', () => { closeSheet('offerSheet'); openDecorSheet(Number(plot.slot)); });
 }
+/* 내 추모칸(실외 정원 + 1~5관 미러링) 중 플레이어와 가장 가까운 추모칸 */
+function plotForPetNearest(slot) {
+  const id = petIdForSlot(slot);
+  const pairs = (world.pairedById.get(id) || [world.plotsById[id]]).filter(Boolean);
+  if (!pairs.length) return null;
+  let best = pairs[0], bd = Infinity;
+  for (const p of pairs) {
+    const d = p.frontSpot ? Math.hypot(player.x - p.frontSpot.x, player.z - p.frontSpot.z) : 99;
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+function startOfferingForPet(slot, kind) {
+  const plot = plotForPetNearest(slot);
+  if (!plot) { toast('추모칸을 찾지 못했어요. 잠시 후 다시 시도해 주세요 🐾', 2200); return; }
+  startOffering(plot, kind);
+}
 function startOffering(plot, kind) {
-  if (autoWalk || guardian.isBusy() || !plot) return;
+  if (autoWalk || guardian.isBusy() || !plot) { toast('잠시 후 다시 선택해 주세요 🐾', 1800); return; }
   const pet = plot.pet || { name: '우리 아이' };
   const dest = plot.frontSpot;
   const arrive = () => {
@@ -2465,7 +2530,10 @@ window.__rb = {
   ctxLost: () => renderer.getContext().isContextLost(),
   hideAvatar: (h) => { if (guardian) guardian.group.visible = !h; },
   gotoPetPlace: (slot) => { gotoPetPlace(slot); },
-  openDecorSheet: (slot) => { openDecorSheet(slot); },
+  openDecorSheet: (slot) => { openDecorSheet(slot); return { open: currentSheet === 'decorSheet', tab: decorCat }; },
+  openPetOffer: (slot) => { const plot = plotForPetNearest(Number(slot)); if (plot) openOfferSheet(plot); return { open: currentSheet === 'offerSheet', tab: offerCat, plot: plot ? plot.id : null }; },
+  offerTab: (c) => { offerCat = c || 'all'; if (currentSheet === 'offerSheet') renderOfferSheet(); return offerCat; },
+  decorTab: (c) => { decorCat = c || 'all'; if (currentSheet === 'decorSheet') renderDecorSheet(true); return decorCat; },
   petInfo: (slot) => {
     const id = petIdForSlot(slot); const pairs = world.pairedById.get(id) || [];
     return pairs.map((d) => ({

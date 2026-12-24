@@ -1,11 +1,11 @@
 /* ============================================================
-   별빛 무지개다리 — 정적 데이터 (v1.2.2)
+   별빛 무지개다리 — 정적 데이터 (v1.2.3)
    ============================================================ */
 
 export const APP_NAME = '별빛 무지개다리';
 export const APP_SUB = '반려동물 3D 온라인 추모관';
 export const APP_MAKER = '원철프로그램연구소';
-export const APP_VERSION = '1.2.2';
+export const APP_VERSION = '1.2.3';
 
 export const SPECIES = {
   dog: { label: '강아지', emoji: '🐶' },
@@ -54,16 +54,40 @@ export const ZONES = [
   { id: 'hall5', icon: '📚', name: '5관 · 별빛 도서관관', desc: '높은 서가와 스테인드글라스 천창이 있는 앤틱 북카페 추모관', x: 13.5, z: -59.3, yaw: Math.PI, camYaw: 0, camPitch: 0.32, camDist: 7.4 }
 ];
 
-/* 소액 공양 (1,000 ~ 2,000원대 컨셉 · 프로토타입) — 데이지·국화·사료·간식·장난감·방석·등불 */
+/* 소액 공양 · 용품 카테고리 (v1.2.3) — 꽃 · 간식 · 꾸미기 */
+export const OFFER_CATS = [
+  { id: 'all', label: '전체', icon: '🛍' },
+  { id: 'flower', label: '꽃', icon: '🌸' },
+  { id: 'snack', label: '간식', icon: '🍪' },
+  { id: 'decor', label: '꾸미기', icon: '🎀' }
+];
+export const OFFER_CAT_MAP = Object.fromEntries(OFFER_CATS.map((c) => [c.id, c]));
+
+/* 소액 용품 20종 (1,000 ~ 3,000원 컨셉 · 프로토타입) — 꽃 5 · 간식 7 · 꾸미기 8 */
 export const OFFERS = [
-  { id: 'daisy', icon: '💐', name: '데이지 꽃다발', price: 1500, desc: '하얀 데이지가 환하게 피어나요', particle: 'petal' },
-  { id: 'chrysanthemum', icon: '🌼', name: '국화 꽃다발', price: 1500, desc: '오래도록 곁을 지키는 국화 한 다발', particle: 'petal' },
-  { id: 'foodbowl', icon: '🥣', name: '사료 그릇', price: 1000, desc: '가득 담긴 좋아하던 사료 한 그릇', particle: 'heart' },
-  { id: 'snackpack', icon: '🍖', name: '육포 · 츄르 · 캔 간식', price: 2000, desc: '육포와 츄르, 캔 간식을 한 상에', particle: 'heart' },
-  { id: 'sweetpotato', icon: '🍠', name: '고구마 · 치즈 간식', price: 1000, desc: '달콤한 고구마와 치즈 깍둑', particle: 'heart' },
-  { id: 'bone', icon: '🦴', name: '뼈다귀 장난감', price: 1500, desc: '빨간 뼈다귀를 물고 놀던 기억', particle: 'star' },
-  { id: 'cushion', icon: '🛏', name: '폭신 방석 · 담요', price: 2000, desc: '포근한 담요로 따뜻하게 덮어 주세요', particle: 'star' },
-  { id: 'lantern', icon: '🏮', name: '별빛 등불', price: 2000, desc: '밤이 되어도 꺼지지 않는 별빛 등불', particle: 'star' }
+  /* 🌸 꽃 */
+  { id: 'daisy', cat: 'flower', icon: '🌼', name: '데이지 꽃다발', price: 1000, desc: '하얀 데이지가 환하게 피어나요', particle: 'petal' },
+  { id: 'tulip', cat: 'flower', icon: '🌷', name: '튤립 꽃다발', price: 1500, desc: '파스텔 튤립 세 송이가 활짝', particle: 'petal' },
+  { id: 'chrysanthemum', cat: 'flower', icon: '💐', name: '하얀 국화 꽃다발', price: 2000, desc: '오래도록 곁을 지키는 하얀 국화', particle: 'petal' },
+  { id: 'sunflower', cat: 'flower', icon: '🌻', name: '해바라기 꽃다발', price: 2200, desc: '환하게 웃는 해바라기 세 송이', particle: 'petal' },
+  { id: 'rainbow', cat: 'flower', icon: '🌈', name: '무지개 꽃다발', price: 3000, desc: '일곱 빛깔 꽃이 무지개처럼 피어나요', particle: 'petal' },
+  /* 🍪 간식 */
+  { id: 'bonecookie', cat: 'snack', icon: '🦴', name: '뼈다귀 쿠키', price: 1000, desc: '바삭바삭 뼈다귀 모양 수제 쿠키', particle: 'heart' },
+  { id: 'foodbowl', cat: 'snack', icon: '🥣', name: '사료 그릇', price: 1000, desc: '가득 담긴 좋아하던 사료 한 그릇', particle: 'heart' },
+  { id: 'salmonstick', cat: 'snack', icon: '🐟', name: '연어 츄르 스틱', price: 1200, desc: '고소한 연어 츄르 한 입', particle: 'heart' },
+  { id: 'tunacan', cat: 'snack', icon: '🥫', name: '참치캔', price: 1500, desc: '밥 위에 올려 주는 고소한 참치캔', particle: 'heart' },
+  { id: 'sweetpotato', cat: 'snack', icon: '🍠', name: '고구마 · 치즈 간식', price: 1800, desc: '달콤한 고구마와 치즈 깍둑', particle: 'heart' },
+  { id: 'birthdaycake', cat: 'snack', icon: '🎂', name: '생일 멍푸치노 케이크', price: 2500, desc: '생일엔 역시 달콤한 멍푸치노 케이크', particle: 'star' },
+  { id: 'snackpack', cat: 'snack', icon: '🍖', name: '수제 간식 세트', price: 3000, desc: '육포·츄르·캔 간식을 한 상에', particle: 'heart' },
+  /* 🎀 꾸미기 */
+  { id: 'minicandle', cat: 'decor', icon: '🕯', name: '미니 촛불', price: 1000, desc: '따뜻한 불빛이 반짝이는 미니 촛불', particle: 'star' },
+  { id: 'ribbon', cat: 'decor', icon: '🎀', name: '리본 장식', price: 1200, desc: '추모칸에 사랑스러운 리본 한 쌍', particle: 'star' },
+  { id: 'bone', cat: 'decor', icon: '🦴', name: '뼈다귀 장난감', price: 1500, desc: '빨간 뼈다귀를 물고 놀던 기억', particle: 'star' },
+  { id: 'balltoy', cat: 'decor', icon: '🎾', name: '애착 공 · 장난감', price: 1800, desc: '함께 굴리며 놀던 좋아하던 공', particle: 'star' },
+  { id: 'cushion', cat: 'decor', icon: '🛏', name: '폭신 방석 · 담요', price: 2000, desc: '포근한 담요로 따뜻하게 덮어 주세요', particle: 'star' },
+  { id: 'lantern', cat: 'decor', icon: '🏮', name: '별빛 등불', price: 2000, desc: '밤이 되어도 꺼지지 않는 별빛 등불', particle: 'star' },
+  { id: 'teddy', cat: 'decor', icon: '🧸', name: '작은 곰인형', price: 2200, desc: '꼭 안아 주고 싶은 작은 곰인형', particle: 'star' },
+  { id: 'snowglobe', cat: 'decor', icon: '🔮', name: '별빛 스노우볼 오르골', price: 3000, desc: '별빛이 눈처럼 내리는 스노우볼', particle: 'star' }
 ];
 const OFFER_LEGACY = { flower: 'daisy', snack: 'foodbowl', toy: 'bone' };
 export const OFFER_MAP = {
@@ -81,6 +105,66 @@ export const SYMBOLS = [
 export const SYMBOL_MAP = Object.fromEntries(SYMBOLS.map((s) => [s.id, s]));
 
 export const OFFER_LINES = {
+  tulip: [
+    '{name} 곁에 파스텔 튤립 세 송이가 활짝 피었어요 🌷',
+    '봄 햇살 같은 튤립 향이 {name}에게 번져요 🌷',
+    '튤립 꽃잎이 살랑이며 {name}에게 마음을 전해요 💐'
+  ],
+  sunflower: [
+    '{name}가 환하게 핀 해바라기를 보고 꼬리를 흔들어요 🌻',
+    '햇살 가득한 해바라기가 {name}의 하루를 밝혀 줘요 🌻',
+    '해바라기처럼 환하게 웃는 {name}이 떠올라요 🌻'
+  ],
+  rainbow: [
+    '일곱 빛깔 무지개 꽃다발이 {name} 곁에 피어났어요 🌈',
+    '{name}에게 무지개처럼 곱고 다채로운 마음을 전해요 🌈',
+    '무지개 꽃잎이 흩날리며 {name}에게 닿았어요 🌈'
+  ],
+  bonecookie: [
+    '{name}가 바삭한 뼈다귀 쿠키 냄새를 맡고 눈을 반짝여요 🦴',
+    '냠냠! {name}가 뼈다귀 쿠키를 맛있게 먹어요 🍪',
+    '{name}의 간식 접시에 뼈다귀 쿠키를 가득 올렸어요 🦴'
+  ],
+  salmonstick: [
+    '{name}가 고소한 연어 츄르를 냠냠 먹어요 🐟',
+    '연어 츄르 한 입에 {name}의 꼬리가 살랑살랑 흔들려요 🐟',
+    '{name}가 좋아하던 연어 스틱을 준비했어요 🐟'
+  ],
+  tunacan: [
+    '{name} 앞에 고소한 참치캔을 활짝 열어 주었어요 🥫',
+    '참치캔 냄새에 {name}가 슬쩍 고개를 들어요 🥫',
+    '{name}가 참치캔을 맛있게 먹고 힘이 났어요 🐱'
+  ],
+  birthdaycake: [
+    '{name}, 생일 축하해요! 🎂 멍푸치노 케이크를 올렸어요',
+    '촛불을 끄고 소원을 빌어요 — {name}의 생일을 함께 축하해요 🎂',
+    '달콤한 생일 케이크가 {name} 곁에 놓였어요 🎂'
+  ],
+  minicandle: [
+    '따뜻한 미니 촛불이 {name} 곁에서 반짝여요 🕯',
+    '{name}의 추모칸에 작은 촛불이 환하게 켜졌어요 🕯',
+    '미니 촛불 불빛이 {name}을 포근히 비춰 줘요 ✨'
+  ],
+  ribbon: [
+    '{name}의 추모칸에 사랑스러운 리본이 매달렸어요 🎀',
+    '분홍 리본이 {name}에게 보내는 마음을 감싸 줘요 🎀',
+    '{name} 곁에 리본 장식이 살랑살랑 흔들려요 🎀'
+  ],
+  balltoy: [
+    '{name}가 좋아하던 공을 앞발로 톡톡 건드려요 🎾',
+    '{name}가 신나서 공을 굴리며 놀아요 🐾',
+    '애착 공이 {name} 곁에 놓였어요 — 같이 한 번 굴려 볼까요? 🎾'
+  ],
+  teddy: [
+    '작은 곰인형이 {name} 곁을 든든하게 지켜 줘요 🧸',
+    '{name}가 곰인형을 꼭 안고 잠들어요 🧸',
+    '포근한 곰인형을 {name}에게 선물했어요 🧸'
+  ],
+  snowglobe: [
+    '별빛 스노우볼을 흔들면 {name} 곁에 별이 눈처럼 내려요 🔮',
+    '오르골 소리가 잔잔히 흐르며 {name}에게 닿아요 🎶',
+    '스노우볼 속 별빛이 {name}의 밤을 환하게 밝혀요 ✨'
+  ],
   daisy: [
     '{name}, 데이지 꽃다발 냄새를 맡으며 꼬리를 살랑 흔들어요 🌸',
     '{name} 곁에 하얀 데이지가 환하게 피어났어요 💐',

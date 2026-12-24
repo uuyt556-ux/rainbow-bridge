@@ -1,6 +1,7 @@
 /* ============================================================
-   별빛 무지개다리 — 별빛 추모관 2~5관 (v1.2.2)
+   별빛 무지개다리 — 별빛 추모관 2~5관 (v1.2.3)
    2관 온실 보타닉관 · 3관 스타라이트 화이트관 · 4관 구름 갤러리관 · 5관 별빛 도서관관
+   v1.2.3 — 꽃·간식·꾸미기 용품 20종 선반 배치(좌우·가운데 3슬롯) · 발광 소품 글로우
    각 관은 1관보다 크고, 인테리어·색감·가구·조명·소품 테마가 뚜렷하게 다르다.
    5관 별빛 도서관관은 1~5관 중 가장 크고 웅장한 대표(시그니처) 추모관.
    ============================================================ */
@@ -8,9 +9,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import {
   drawPlaque, drawPetPortrait, drawSignBoard, drawHallSign, drawGalleryArt, drawUrnPlate,
   drawNichePhoto, drawNameTag
-} from './art.js';
-import { makeGlowSprite, createProp } from './props.js';
-import { createDecorItem } from './decor.js';
+} from './art.js?v=1.2.3';
+import { makeGlowSprite, createProp } from './props.js?v=1.2.3';
+import { createDecorItem } from './decor.js?v=1.2.3';
 
 const TAU = Math.PI * 2;
 

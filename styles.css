@@ -330,6 +330,29 @@ input, textarea { font-family: inherit; -webkit-user-select: text; user-select: 
 .sheet-tabs { display: flex; gap: 6px; padding: 0 16px 10px; flex: none; }
 .sheet-tab { flex: 1; height: 40px; border-radius: 13px; border: 1.5px solid #f2ddcd; background: #fff6ec; color: #8a6a5e; font-weight: 800; font-size: 13px; cursor: pointer; }
 .sheet-tab.is-on { background: #ffe9dc; border-color: #f2a58f; color: #6b4a3c; }
+/* ── v1.2.3 꽃 · 간식 · 꾸미기 카테고리 탭 (4열) ── */
+.sheet-tabs--cat { gap: 5px; padding: 0 14px 10px; }
+.sheet-tabs--cat .sheet-tab { height: 38px; font-size: 12px; padding: 0 2px; white-space: nowrap; border-radius: 12px; }
+.sheet-tabs--cat .tab-count { display: inline-block; min-width: 16px; padding: 0 4px; margin-left: 1px; border-radius: 999px; background: rgba(255, 255, 255, .7); font-size: 10px; font-weight: 800; color: #b0806e; line-height: 15px; }
+.sheet-tabs--cat .sheet-tab.is-on .tab-count { background: #fff; color: #e0786e; }
+.offer-head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 8px; }
+.offer-head-row .form-label { margin: 0; }
+.offer-placed { flex: none; font-size: 11px; font-weight: 800; color: #3f7a66; background: #e8f6ef; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+.offer-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 4px; }
+.offer-tag { flex: none; font-size: 9.5px; font-weight: 800; border-radius: 999px; padding: 2px 6px; line-height: 1.4; white-space: nowrap; }
+.offer-tag--flower { background: #ffe6ef; color: #c05a7e; }
+.offer-tag--snack { background: #fff0d8; color: #b57a2a; }
+.offer-tag--decor { background: #e9e4ff; color: #6a5ab0; }
+.offer-opt--flower { border-color: #f8dbe6; }
+.offer-opt--snack { border-color: #f5e2c4; }
+.offer-opt--decor { border-color: #e3dcf7; }
+.offer-note { margin-top: 10px; font-size: 11.5px; }
+.decor-sec--shop { background: #fffdf9; }
+.decor-sec--shop .offer-grid { margin-top: 2px; }
+@media (max-width: 360px) {
+  .sheet-tabs--cat .sheet-tab { font-size: 11px; }
+  .sheet-tabs--cat .tab-count { display: none; }
+}
 .sheet-body { padding: 4px 18px 22px; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .sheet-lead { font-size: 13.5px; color: #8a6a5e; line-height: 1.55; margin: 4px 0 10px; }
 .sheet-note { font-size: 12px; color: #a88a80; line-height: 1.5; margin: 12px 0 0; background: #fff1e6; border-radius: 12px; padding: 9px 12px; }

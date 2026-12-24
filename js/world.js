@@ -1,7 +1,8 @@
 /* ============================================================
-   별빛 무지개다리 — 3D 추모 정원 월드 (v1.2.2)
+   별빛 무지개다리 — 3D 추모 정원 월드 (v1.2.3)
    무지개다리 · 별빛 연못 · 기억의 나무 광장 · 내/샘플 추모 정원
    별빛 추모관 5개관 (1관 + 2관 온실 · 3관 스타라이트 화이트관 · 4관 갤러리 · 5관 도서관)
+   v1.2.3 — 꽃·간식·꾸미기 용품 20종(1,000~3,000원) 선반 배치
    v1.2.1 — 별빛 지기 루미 3D 모션(날갯짓·후광·기울기·호버링·발광 펄스·기쁨 한 바퀴)과
             기억의 나무 주변 유영 · 플레이어 곁 따라다니기(시선 보간 · 나무/충돌체 클램프)
    ============================================================ */
@@ -9,15 +10,15 @@ import * as THREE from '../vendor/three.module.min.js';
 import {
   makeGlowTexture, makeDotTexture, makeStarTexture, makePetalTexture, makeHeartTexture, makeRingTexture,
   ParticlePool, noMip
-} from './fx.js';
+} from './fx.js?v=1.2.3';
 import {
   drawPetPortrait, drawFramePlaceholder, drawPlaque, drawSignBoard, drawNotesBoard, drawWelcomeSign, drawHallSign, drawGuideBoard, drawGalleryArt, drawPhotoIntoCtx,
   drawMiniCard, drawUrnPlate, roundRect, wrapText, hexCss, drawNichePhoto, drawNameTag
-} from './art.js';
-import { createProp, makeGlowSprite } from './props.js';
-import { buildNewHalls } from './halls.js';
-import { createDecorItem } from './decor.js';
-import { SAMPLE_PETS, WISH_COLORS, HALL_GUIDE } from './data.js';
+} from './art.js?v=1.2.3';
+import { createProp, makeGlowSprite } from './props.js?v=1.2.3';
+import { buildNewHalls } from './halls.js?v=1.2.3';
+import { createDecorItem } from './decor.js?v=1.2.3';
+import { SAMPLE_PETS, WISH_COLORS, HALL_GUIDE } from './data.js?v=1.2.3';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;

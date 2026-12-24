@@ -14,7 +14,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="별빛 무지개다리">
 <meta name="mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="./styles.css?v=1.2.2">
+<link rel="stylesheet" href="./styles.css?v=1.2.3">
 </head>
 <body>
 <div id="app" class="app">
@@ -295,6 +295,7 @@
         <h2 class="sheet-title">🎀 추모칸 꾸미기</h2>
         <button type="button" class="sheet-close" data-close="decorSheet" aria-label="닫기">✕</button>
       </div>
+      <div class="sheet-tabs sheet-tabs--cat" id="decorTabs" role="tablist" aria-label="꾸미기 카테고리"></div>
       <div id="decorBody" class="sheet-body"></div>
     </div>
   </section>
@@ -307,6 +308,7 @@
         <h2 class="sheet-title" id="offerTitle">💐 마음 전하기</h2>
         <button type="button" class="sheet-close" data-close="offerSheet" aria-label="닫기">✕</button>
       </div>
+      <div class="sheet-tabs sheet-tabs--cat" id="offerTabs" role="tablist" aria-label="용품 카테고리"></div>
       <div id="offerBody" class="sheet-body"></div>
     </div>
   </section>
@@ -368,7 +370,7 @@
           <li><b>🚶 걷기</b> 왼쪽 조이스틱 · 컴퓨터는 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 방향키</li>
           <li><b>🔄 둘러보기</b> 화면을 좌우로 드래그 (컴퓨터는 마우스 드래그 · 휠로 확대/축소)</li>
           <li><b>🔍 확대 / 축소</b> 두 손가락으로 벌리거나 오므리기 · 오른쪽 <kbd>+</kbd> <kbd>−</kbd> 버튼 · 컴퓨터는 휠 또는 <kbd>+</kbd> <kbd>−</kbd> 키. 가운데 <b>%</b> 버튼(또는 <kbd>0</kbd>)을 누르면 기본 거리로 돌아와요. 실내 추모관과 실외 정원 어디서든 조절할 수 있어요</li>
-          <li><b>💐 마음 전하기</b> 추모칸 앞에 다가가면 아래에 버튼이 나타나요 (<kbd>E</kbd> / <kbd>Enter</kbd>)</li>
+          <li><b>💐 마음 전하기</b> 추모칸 앞에 다가가면 아래에 버튼이 나타나요 (<kbd>E</kbd> / <kbd>Enter</kbd>). <b>꽃 · 간식 · 꾸미기</b> 카테고리 탭에서 1,000원~3,000원대 용품 20종을 골라 추모칸 선반에 올릴 수 있어요 (※ 현재 체험 모드 — 실제 결제 없이 바로 놓아볼 수 있고, 고른 용품은 이 기기에 저장돼 새로고침해도 유지돼요 · 선반에는 최근 3개까지)</li>
           <li><b>🌳 기억의 나무</b> 소원등·리본을 달고 보호자들의 위로 한마디를 남길 수 있어요</li>
           <li><b>🌟 별빛 지기 루미</b> 천사 링과 별 날개를 달고 기억의 나무 주변을 유영하며, 나무 근처에 오면 곁을 이리저리 따라다니며 바라봐요. 소원등·위로 한마디를 남기면 반짝이며 한 바퀴 돌며 기뻐해요</li>
           <li><b>🐾 내 추모칸</b> 반려동물 이름·사진·기일·생일·추모 편지를 등록하면 3D 액자에 바로 담겨요 · 목록에서 <b>📍 바로 찾아가기</b>로 등록한 관·자리의 추모칸 앞으로 한 번에 이동</li>
@@ -384,7 +386,7 @@
           <li><b>🔑 로그인 · 회원가입</b> 입장 화면 또는 채팅 시트에서 가입 · 로그인해요(아이디 · 비밀번호 · 닉네임 · 집사 아바타 선택). 게스트로도 정원 둘러보기 · 추모칸 등록 · 사진 보기는 그대로 무료로 쓸 수 있어요</li>
         </ul>
         <p class="sheet-note">이 버전은 체험용 프로토타입이에요. 공양·프리미엄 안내는 실제 결제 없이 화면으로만 체험할 수 있습니다. 추모칸 사진·기록은 이 기기에만 저장돼요. 회원가입·채팅·친구 기능은 별빛 무지개다리 실시간 서버(rainbow-bridge-chat)를 사용하며, 계정 정보(아이디·닉네임·아바타)와 1:1·단체톡 메시지는 서버에 저장되고 광장 채팅은 저장되지 않아요. <a href="./privacy.html" target="_blank" rel="noopener">개인정보처리방침</a></p>
-        <p class="maker-foot"><span class="maker-line" aria-hidden="true"></span><span><span class="maker-by">제작</span> 원철프로그램연구소 · v1.2.2</span><span class="maker-line" aria-hidden="true"></span></span></p>
+        <p class="maker-foot"><span class="maker-line" aria-hidden="true"></span><span><span class="maker-by">제작</span> 원철프로그램연구소 · v1.2.3</span><span class="maker-line" aria-hidden="true"></span></span></p>
       </div>
     </div>
   </section>
@@ -413,6 +415,6 @@
   </div>
 
 </div>
-<script type="module" src="./js/main.js?v=1.2.2"></script>
+<script type="module" src="./js/main.js?v=1.2.3"></script>
 </body>
 </html>

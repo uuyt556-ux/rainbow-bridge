@@ -10,9 +10,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import {
   drawPlaque, drawPetPortrait, drawSignBoard, drawHallSign, drawGalleryArt, drawUrnPlate,
   drawNichePhoto, drawNameTag
-} from './art.js?v=1.2.4';
-import { makeGlowSprite, createProp, fitToSlot } from './props.js?v=1.2.4';
-import { createDecorItem } from './decor.js?v=1.2.4';
+} from './art.js?v=1.2.5';
+import { makeGlowSprite, createProp, fitToSlot } from './props.js?v=1.2.5';
+import { createDecorItem } from './decor.js?v=1.2.5';
 
 const TAU = Math.PI * 2;
 

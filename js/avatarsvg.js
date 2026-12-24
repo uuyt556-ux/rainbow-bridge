@@ -1,7 +1,7 @@
 /* ============================================================
    별빛 무지개다리 — 집사 아바타 SVG (입장 게이트 · 회원가입 · 프로필 카드 공용)
    ============================================================ */
-import { hexCss } from './art.js?v=1.2.4';
+import { hexCss } from './art.js?v=1.2.5';
 
 export function avatarSvg(st) {
   const hairCol = hexCss(st.hair), skin = hexCss(st.skin), card = hexCss(st.cardigan), cardD = hexCss(st.cardiganDark);

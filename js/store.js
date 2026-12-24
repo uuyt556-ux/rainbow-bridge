@@ -13,6 +13,7 @@ const DEFAULTS = {
   profile: null,            // { nick, avatar }
   timeMode: 'day',
   sound: true,
+  volume: 0.20,              // 배경음악 볼륨 0~1 (v1.2.5 기본 20%)
   myPets: [],               // [{ slot: 0..2, name, species, crossed, birthday, letter, placeId }]
   decor: {},                // { slot: { flower, snack, frame } } — 추모칸 꾸미기 (v1.1.2)
   wishes: [],               // [{ text, color, nick, ts }]
@@ -27,8 +28,12 @@ export function loadState() {
     const raw = localStorage.getItem(KEY);
     if (!raw) return { ...DEFAULTS, offerings: {} };
     const data = JSON.parse(raw);
+    const vol = data && typeof data.volume === 'number' && isFinite(data.volume)
+      ? Math.max(0, Math.min(1, Math.round(data.volume * 100) / 100)) : DEFAULTS.volume;
     return {
       ...DEFAULTS, ...data,
+      volume: vol,
+      sound: (data && data.sound === false) ? false : true,
       offerings: (data && data.offerings) || {},
       decor: (data && data.decor && typeof data.decor === 'object') ? data.decor : {},
       myPets: Array.isArray(data && data.myPets) ? data.myPets : [],

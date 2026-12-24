@@ -11,15 +11,15 @@ import * as THREE from '../vendor/three.module.min.js';
 import {
   makeGlowTexture, makeDotTexture, makeStarTexture, makePetalTexture, makeHeartTexture, makeRingTexture,
   ParticlePool, noMip
-} from './fx.js?v=1.2.4';
+} from './fx.js?v=1.2.5';
 import {
   drawPetPortrait, drawFramePlaceholder, drawPlaque, drawSignBoard, drawNotesBoard, drawWelcomeSign, drawHallSign, drawGuideBoard, drawGalleryArt, drawPhotoIntoCtx,
   drawMiniCard, drawUrnPlate, roundRect, wrapText, hexCss, drawNichePhoto, drawNameTag
-} from './art.js?v=1.2.4';
-import { createProp, makeGlowSprite, fitToSlot } from './props.js?v=1.2.4';
-import { buildNewHalls } from './halls.js?v=1.2.4';
-import { createDecorItem } from './decor.js?v=1.2.4';
-import { SAMPLE_PETS, WISH_COLORS, HALL_GUIDE } from './data.js?v=1.2.4';
+} from './art.js?v=1.2.5';
+import { createProp, makeGlowSprite, fitToSlot } from './props.js?v=1.2.5';
+import { buildNewHalls } from './halls.js?v=1.2.5';
+import { createDecorItem } from './decor.js?v=1.2.5';
+import { SAMPLE_PETS, WISH_COLORS, HALL_GUIDE } from './data.js?v=1.2.5';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;

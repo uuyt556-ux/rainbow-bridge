@@ -1,6 +1,8 @@
 /* ============================================================
-   별빛 무지개다리 — 메인 컨트롤러 (v1.2.4)
+   별빛 무지개다리 — 메인 컨트롤러 (v1.2.5)
    입장 · 3D 정원 조작 · 추모칸 등록 · 공양 · 소원등 · 위로 한마디
+   v1.2.5: 배경음악 기본 볼륨 0.40 → 0.20(20%) · 우상단 🔊 버튼에 볼륨 조절 팝오버
+           (음소거/켜기 토글 · 0~100% 슬라이더 · 퍼센트 표시 · localStorage 유지)
    v1.2.4: 추모칸 소품·용품 선반 좌표 전수 수정(2~5관·정원) · 안내판 재배치(3관 입구 겹침 해소) ·
            배경음악을 오리지널 연주곡 MP3(assets/bgm-starlight.mp3)로 교체
    v1.2.3: 꽃 · 간식 · 꾸미기 용품 20종(1,000~3,000원) 카테고리 탭 · 3D 선반 배치 · 추모칸 꾸미기 연동
@@ -12,20 +14,20 @@ import {
   APP_NAME, APP_MAKER, APP_VERSION, AVATARS, NICK_PRESETS, SPECIES, SPECIES_ORDER, ZONES, TIME_MODES,
   OFFERS, OFFER_CATS, OFFER_CAT_MAP, OFFER_MAP, OFFER_LINES, SAMPLE_PETS, GUARDIAN_NOTES, NPC_GREETINGS, NPC_REPLIES,
   NPC_KEYWORD_REPLIES, WISH_COLORS, PREMIUM_PLANS, SYMBOLS, SYMBOL_MAP, normalizeOfferKind
-} from './data.js?v=1.2.4';
+} from './data.js?v=1.2.5';
 import {
   loadState, saveState, savePhoto, loadPhoto, deletePhoto, compressPhoto, loadImage, upcomingEvents, fmtKo, fmtKoLong, ageText, todayStr
-} from './store.js?v=1.2.4';
-import { createWorld } from './world.js?v=1.2.4';
-import { createGuardian } from './avatar.js?v=1.2.4';
-import { createProp } from './props.js?v=1.2.4';
-import { hexCss, drawNichePhoto, drawMiniCard, MINI_CARDS } from './art.js?v=1.2.4';
-import { createAmbientMusic } from './music.js?v=1.2.4';
-import { avatarSvg } from './avatarsvg.js?v=1.2.4';
-import { CHAT_API, loadSession, saveSession, saveSessionUser, clearSession, authMe, authSetAvatar, authLogout } from './auth.js?v=1.2.4';
-import { createNet, ZONE_LABELS } from './net.js?v=1.2.4';
-import { createSocial } from './social.js?v=1.2.4';
-import { createAuthUi } from './authui.js?v=1.2.4';
+} from './store.js?v=1.2.5';
+import { createWorld } from './world.js?v=1.2.5';
+import { createGuardian } from './avatar.js?v=1.2.5';
+import { createProp } from './props.js?v=1.2.5';
+import { hexCss, drawNichePhoto, drawMiniCard, MINI_CARDS } from './art.js?v=1.2.5';
+import { createAmbientMusic } from './music.js?v=1.2.5';
+import { avatarSvg } from './avatarsvg.js?v=1.2.5';
+import { CHAT_API, loadSession, saveSession, saveSessionUser, clearSession, authMe, authSetAvatar, authLogout } from './auth.js?v=1.2.5';
+import { createNet, ZONE_LABELS } from './net.js?v=1.2.5';
+import { createSocial } from './social.js?v=1.2.5';
+import { createAuthUi } from './authui.js?v=1.2.5';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -251,27 +253,68 @@ function teleportTo(x, z, yaw, camYaw, camPitch, camDist, snap = true, opts = {}
 
 /* ══════════════ 사운드 ══════════════ */
 let audioCtx = null;
-/* 은은한 배경음악 (v1.2.4) — 기계적인 신스 대신 오리지널 연주곡 MP3(assets/bgm-starlight.mp3)를
-   HTMLAudioElement(loop)로 재생. 기본 ON. 로드 직후 자동 재생을 시도하고,
+/* 은은한 배경음악 (v1.2.5) — 오리지널 연주곡 MP3(assets/bgm-starlight.mp3)를
+   HTMLAudioElement(loop)로 재생. 기본 ON · 기본 볼륨 20%(0.20).
    브라우저 자동재생 정책으로 막혀 있으면 화면 어디든 첫 제스처에서 즉시 깨어나
-   부드럽게 페이드인한다. 사용자가 🔊 버튼으로 끈 경우에만 꺼짐을 저장·유지한다. */
-const music = createAmbientMusic();
-music.setEnabled(state.sound);
+   현재 설정 볼륨까지 부드럽게 페이드인한다. 사용자가 저장해 둔 볼륨·음소거를
+   새로고침·재방문에도 그대로 유지한다(localStorage — rainbowBridge.v1). */
+const music = createAmbientMusic({ volume: state.volume, muted: state.sound === false });
+let soundPopOpen = false;
+function soundIcon(st) {
+  if (!st.enabled || st.target <= 0) return '🔇';
+  return st.percent <= 50 ? '🔉' : '🔊';
+}
 function syncSoundUi() {
   const sb = $('#soundBtn'); if (!sb) return;
-  const on = !!state.sound;
   const st = music.getState();
+  const on = st.enabled && st.target > 0;
+  const pct = st.percent;
   const playing = on && st.state === 'running';
-  sb.textContent = on ? '🔊' : '🔇';
+  sb.textContent = soundIcon(st);
   sb.setAttribute('aria-pressed', on ? 'true' : 'false');
-  sb.setAttribute('aria-label', on ? (playing ? '배경음악 끄기 (재생 중)' : '배경음악 켜짐 · 화면을 터치하면 은은하게 재생돼요') : '배경음악 켜기');
-  sb.title = on ? (playing ? '배경음악 끄기' : '배경음악 켜짐') : '배경음악 켜기';
+  sb.setAttribute('aria-expanded', soundPopOpen ? 'true' : 'false');
+  sb.setAttribute('aria-label', on ? `배경음악 볼륨 조절 (${pct}%)` : `배경음악 음소거됨 (${pct}%) · 볼륨 조절`);
+  sb.title = on ? `배경음악 ${pct}% · 눌러서 볼륨 조절` : '배경음악 음소거됨 · 눌러서 볼륨 조절';
   sb.classList.toggle('is-on', on);
   sb.classList.toggle('is-playing', playing);
+  sb.classList.toggle('is-muted', !on);
   sb.dataset.playing = playing ? '1' : '0';
+  sb.dataset.percent = String(pct);
+  // 볼륨 조절 팝오버
+  const sl = $('#soundSlider');
+  if (sl) {
+    sl.value = String(pct);
+    sl.setAttribute('aria-valuenow', String(pct));
+    sl.setAttribute('aria-valuetext', pct + '%');
+    sl.style.setProperty('--fill', pct + '%');
+  }
+  const pctEl = $('#soundPct'); if (pctEl) pctEl.textContent = pct + '%';
+  const mb = $('#soundMuteBtn');
+  if (mb) {
+    mb.setAttribute('aria-pressed', on ? 'false' : 'true');
+    mb.setAttribute('aria-label', on ? '배경음악 음소거' : '배경음악 켜기');
+    mb.classList.toggle('is-muted', !on);
+    const mi = $('#soundMuteIco'); if (mi) mi.textContent = on ? '🔇' : '🔊';
+    const ml = $('#soundMuteLabel'); if (ml) ml.textContent = on ? '음소거' : '켜기';
+  }
+  const pop = $('#soundPop');
+  if (pop) pop.classList.toggle('is-open', soundPopOpen);
+}
+function persistSound() {
+  const st = music.getState();
+  state.volume = st.target;
+  state.sound = st.enabled && st.target > 0;
+  saveState(state);
+  syncSoundUi();
+}
+function setSoundPop(open) {
+  soundPopOpen = !!open;
+  const pop = $('#soundPop'); if (pop) pop.hidden = !soundPopOpen;
+  syncSoundUi();
 }
 function unlockMusic(fadeSec = 2.0) {
-  if (!state.sound) { syncSoundUi(); return; }
+  const st = music.getState();
+  if (!st.enabled || st.target <= 0) { syncSoundUi(); return; }
   music.unlock(fadeSec);   // 첫 사용자 제스처에서만 재생 시작 (userActivated)
   syncSoundUi();
 }
@@ -1944,15 +1987,53 @@ function bindHud() {
     const label = TIME_MODES.find((m) => m.id === mode)?.label || '';
     toast(mode === 'night' ? '🌙 별빛이 반짝이는 밤 정원이 되었어요' : mode === 'sunset' ? '🌇 노을빛으로 물든 정원이 되었어요' : '☀ 따사로운 낮 정원이 되었어요', 1900);
   }));
-  // 소리 — 스피커 버튼 UI는 실제 재생/음소거 설정과 항상 동기화
+  // 소리 — 우상단 버튼을 누르면 볼륨 조절 팝오버가 열리고 닫힌다 (v1.2.5)
   const sb = $('#soundBtn');
   syncSoundUi();
-  sb.addEventListener('click', () => {
-    state.sound = !state.sound; saveState(state);
-    if (state.sound) { music.setEnabled(true); unlockMusic(1.8); chime('click'); }
-    else { music.setEnabled(false); }
-    syncSoundUi();
-    toast(state.sound ? '🎵 은은한 배경음악을 켰어요' : '🔇 소리를 꺼 두었어요', 1700);
+  sb.addEventListener('click', (e) => {
+    if (e) e.stopPropagation();
+    chime('click');
+    setSoundPop(!soundPopOpen);
+  });
+  // 팝오버 — 슬라이더(0~100%, 1% 단위): 움직이면 즉시 audio.volume·퍼센트 반영
+  const slider = $('#soundSlider');
+  if (slider) {
+    const onSlide = () => {
+      music.setVolume(Number(slider.value) / 100);
+      persistSound();
+    };
+    slider.addEventListener('input', onSlide);
+    slider.addEventListener('change', onSlide);
+  }
+  // 팝오버 — 음소거/켜기 토글
+  const muteBtn = $('#soundMuteBtn');
+  if (muteBtn) {
+    muteBtn.addEventListener('click', () => {
+      const st = music.getState();
+      const wasOn = st.enabled && st.target > 0;
+      if (wasOn) {
+        music.setEnabled(false);
+      } else {
+        music.setEnabled(true);
+        music.unlock(1.2);
+        chime('click');
+      }
+      persistSound();
+      const now = music.getState();
+      toast(wasOn ? '🔇 배경음악을 음소거했어요' : `🎵 배경음악을 켰어요 (${now.percent}%)`, 1500);
+    });
+  }
+  // 바깥 영역 탭 또는 Esc → 팝오버 닫기
+  document.addEventListener('pointerdown', (e) => {
+    if (!soundPopOpen) return;
+    const t = e.target;
+    const popEl = $('#soundPop'), btn = $('#soundBtn');
+    if (popEl && popEl.contains(t)) return;
+    if (btn && btn.contains(t)) return;
+    setSoundPop(false);
+  }, true);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && soundPopOpen) setSoundPop(false);
   });
   // 프롬프트
   $('#prompt').addEventListener('click', triggerPrompt);
@@ -2551,6 +2632,8 @@ window.__rb = {
   info: () => ({ calls: renderer.info.render.calls, tris: renderer.info.render.triangles, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures }),
   music: () => music.getState(),
   musicUnlock: () => { unlockMusic(2.0); return music.getState(); },
+  musicSetVolume: (v) => { music.setVolume(v); persistSound(); return music.getState(); },
+  soundPop: () => ({ open: soundPopOpen, hidden: !!(document.querySelector('#soundPop') && document.querySelector('#soundPop').hidden) }),
   lightbox: () => ({
     open: lb.open, idx: lb.idx, count: lb.items.length, kinds: lb.items.map((i) => i.kind), chips: lb.items.map((i) => i.chip),
     chip: lb.items[lb.idx] ? lb.items[lb.idx].chip : null, title: lb.items[lb.idx] ? lb.items[lb.idx].title : null,

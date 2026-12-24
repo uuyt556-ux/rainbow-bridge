@@ -1,229 +1,139 @@
 /* ============================================================
-   별빛 무지개다리 — 은은한 배경음악 (v1.1.3)
-   Web Audio API 실시간 합성: 오르골 멜로디 + 따뜻한 패드 + 낮은 베이스
-   · 저작권 없는 100% 합성음
-   · v1.1.3: 로드 직후 자동 재생 시도 → 브라우저 정책으로 막히면 첫 사용자
-     제스처(pointerdown · touchstart · click · keydown)에서 즉시 resume + 2초 페이드인
-   · 사용자가 🔊 버튼으로 끈 경우에만 음소거 유지 (자동 재개 안 함)
+   별빛 무지개다리 — 은은한 배경음악 (v1.2.4)
+   v1.2.3까지의 Web Audio 실시간 신스(오르골 합성)가 기계적으로 들린다는 요청에 따라,
+   직접 생성한 저작권 프리 오리지널 연주곡 assets/bgm-starlight.mp3
+   (따뜻하고 부드러운 펠트 피아노 + 옅은 앰비언트 패드, 2분 15초, 112kbps)를
+   HTMLAudioElement(loop)로 재생한다.
+
+   · 저작권 없는 100% 오리지널 생성 연주곡 (가사 없는 instrumental)
+   · 첫 사용자 제스처(pointerdown · touchstart · click · keydown)에서 재생 시작 + 부드러운 페이드 인
+   · 🔊 버튼 ON/OFF 즉시 반응 (끄면 짧게 페이드 아웃 후 일시정지)
+   · 모바일 브라우저 자동재생 정책에 막히면 조용히 기다렸다가 첫 제스처에서 재생
+   · MP3 로드 실패 시 콘솔 에러 없이 조용히 넘어감
    ============================================================ */
 
-const MASTER = 0.5;
-const BPM = 54;
-const BEAT = 60 / BPM;
-const STEP = BEAT / 2;           // 8분음표 간격
-const midi = (n) => 440 * Math.pow(2, (n - 69) / 12);
-
-/* 8마디 진행 — Fmaj7 · Am7 · B♭maj7 · Cadd9 · Fmaj7 · Dm7 · Gm7 · C9sus */
-const BARS = [
-  { pad: [53, 57, 60, 64], bass: 41, mel: [77, 84, 81, 84, 88, 84, 81, 79] },
-  { pad: [57, 60, 64, 67], bass: 45, mel: [76, 84, 79, 84, 88, 84, 79, 76] },
-  { pad: [58, 62, 65, 69], bass: 46, mel: [74, 82, 77, 82, 86, 82, 77, 74] },
-  { pad: [60, 64, 67, 74], bass: 48, mel: [76, 84, 79, 84, 86, 84, 79, 76] },
-  { pad: [53, 57, 60, 64], bass: 41, mel: [77, 84, 81, 84, 88, 89, 88, 84] },
-  { pad: [53, 57, 60, 62], bass: 38, mel: [74, 77, 81, 84, 86, 84, 81, 77] },
-  { pad: [55, 58, 62, 65], bass: 43, mel: [74, 82, 79, 82, 86, 82, 79, 77] },
-  { pad: [48, 55, 60, 62], bass: 36, mel: [76, 79, 84, 86, 84, 79, 76, 72] }
-];
-
-function makeReverbIR(ctx, seconds = 2.6, decay = 2.8) {
-  const len = Math.floor(ctx.sampleRate * seconds);
-  const buf = ctx.createBuffer(2, len, ctx.sampleRate);
-  for (let ch = 0; ch < 2; ch++) {
-    const d = buf.getChannelData(ch);
-    for (let i = 0; i < len; i++) {
-      const t = i / len;
-      d[i] = (Math.random() * 2 - 1) * Math.pow(1 - t, decay) * (i < ctx.sampleRate * 0.012 ? 0.3 : 1);
-    }
-  }
-  return buf;
-}
+const BGM_SRC = new URL('../assets/bgm-starlight.mp3?v=1.2.4', import.meta.url).href;
+const TARGET_VOL = 0.40;      // 은은한 기본 볼륨 (0.35~0.42)
+const FADE_IN_SEC = 2.4;      // 첫 재생 시 부드럽게 올라오는 시간
+const FADE_OUT_SEC = 0.9;     // 끌 때 천천히 내려가는 시간
 
 export function createAmbientMusic() {
-  let ctx = null, master = null, dryIn = null, wetSend = null, reverb = null, delay = null;
-  let enabled = true, started = false, timer = null;
-  let nextStepTime = 0, stepIndex = 0; // 연속 스텝 카운터
-  let noteCount = 0;
-  let dead = false;
-  let targetGain = 0;      // 현재 지향 게인 (MASTER 또는 0)
-  let kickCount = 0;       // resume 시도 횟수 (검증용)
-  let startedAt = 0;       // 실제로 소리가 나기 시작한 시각 (성능 시간)
+  let audio = null, dead = false, lastError = '';
+  let enabled = true;
+  let wantPlaying = false;    // 사용자가 음악을 원하는 상태(ON)
+  let hiddenPaused = false;   // 탭이 숨겨져서 일시정지한 경우
+  let fadeTimer = null;
+  let fadeInSec = FADE_IN_SEC;
+  let startedAt = 0;
 
-  function build() {
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return false;
+  function stopFade() { if (fadeTimer) { clearInterval(fadeTimer); fadeTimer = null; } }
+
+  function ensure() {
+    if (audio || dead) return audio;
     try {
-      ctx = new AC();
-      master = ctx.createGain(); master.gain.value = 0;
-      const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -18; comp.ratio.value = 3;
-      master.connect(comp); comp.connect(ctx.destination);
-
-      dryIn = ctx.createGain(); dryIn.gain.value = 1;
-      const soft = ctx.createBiquadFilter(); soft.type = 'lowpass'; soft.frequency.value = 4200; soft.Q.value = 0.3;
-      dryIn.connect(soft); soft.connect(master);
-
-      // 잔향 (생성형 임펄스)
-      reverb = ctx.createConvolver(); reverb.buffer = makeReverbIR(ctx);
-      const revGain = ctx.createGain(); revGain.gain.value = 0.5;
-      wetSend = ctx.createGain(); wetSend.gain.value = 0.55;
-      wetSend.connect(reverb); reverb.connect(revGain); revGain.connect(master);
-
-      // 은은한 에코 (오르골 울림)
-      delay = ctx.createDelay(1.0); delay.delayTime.value = STEP * 0.75;
-      const fb = ctx.createGain(); fb.gain.value = 0.28;
-      const dFilter = ctx.createBiquadFilter(); dFilter.type = 'lowpass'; dFilter.frequency.value = 2200;
-      const dOut = ctx.createGain(); dOut.gain.value = 0.32;
-      delay.connect(dFilter); dFilter.connect(fb); fb.connect(delay); dFilter.connect(dOut); dOut.connect(master);
-
-      // 브라우저 정책으로 잠겨 있다가 제스처로 풀리면 그 즉시 오르골을 깨운다
-      ctx.onstatechange = () => {
-        if (ctx && ctx.state === 'running' && enabled) wake();
-      };
-      return true;
-    } catch (e) {
-      ctx = null; return false;
-    }
+      if (typeof window === 'undefined' || typeof window.Audio !== 'function') { dead = true; return null; }
+      audio = new window.Audio();
+      audio.preload = 'auto';
+      audio.loop = true;
+      audio.volume = 0;
+      try { audio.setAttribute('playsinline', ''); } catch (e) { /* ignore */ }
+      audio.addEventListener('error', () => {
+        // 로드 실패: 콘솔 에러 없이 조용히 음악만 끈다 (앱 나머지는 정상 동작)
+        lastError = (audio && audio.error && audio.error.code) || 'load';
+        dead = true; stopFade();
+      });
+      audio.addEventListener('loadedmetadata', () => { if (enabled && wantPlaying && audio.paused) tryPlay(); });
+      audio.src = BGM_SRC;
+      return audio;
+    } catch (e) { dead = true; audio = null; return null; }
   }
 
-  function padNote(freq, t0, dur) {
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(0.028, t0 + 1.9);
-    g.gain.setValueAtTime(0.028, t0 + Math.max(1.9, dur - 1.3));
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 1.2);
-    const filt = ctx.createBiquadFilter(); filt.type = 'lowpass'; filt.frequency.value = 780; filt.Q.value = 0.4;
-    for (const [type, det, v] of [['sine', 0, 0.72], ['triangle', 5, 0.34]]) {
-      const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq; o.detune.value = det;
-      const og = ctx.createGain(); og.gain.value = v; o.connect(og); og.connect(g);
-      o.start(t0); o.stop(t0 + dur + 1.4);
-    }
-    g.connect(filt); filt.connect(dryIn); filt.connect(wetSend);
+  /* 부드러운 S-커브 볼륨 페이드 (rAF 대신 타이머: 탭 전환에도 안전) */
+  function fadeTo(target, sec, done) {
+    if (!audio) return;
+    stopFade();
+    const from = audio.volume, t0 = performance.now();
+    const dur = Math.max(0.05, sec) * 1000;
+    fadeTimer = setInterval(() => {
+      if (!audio) { stopFade(); return; }
+      const k = Math.min(1, (performance.now() - t0) / dur);
+      const v = from + (target - from) * (0.5 - Math.cos(Math.PI * k) / 2);
+      try { audio.volume = Math.max(0, Math.min(1, v)); } catch (e) { /* ignore */ }
+      if (k >= 1) { stopFade(); if (done) done(); }
+    }, 40);
   }
 
-  function bassNote(freq, t0, dur) {
-    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(0.06, t0 + 0.9);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur + 0.8);
-    o.connect(g); g.connect(dryIn);
-    o.start(t0); o.stop(t0 + dur + 1.0);
-  }
-
-  function boxNote(freq, t0, vel = 1) {
-    // 오르골: 사인 + 옥타브 배음, 짧은 어택 · 부드러운 감쇠
-    const g = ctx.createGain();
-    g.gain.setValueAtTime(0.0001, t0);
-    g.gain.linearRampToValueAtTime(0.075 * vel, t0 + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 2.2);
-    const o1 = ctx.createOscillator(); o1.type = 'sine'; o1.frequency.value = freq;
-    const o2 = ctx.createOscillator(); o2.type = 'triangle'; o2.frequency.value = freq * 2; o2.detune.value = 3;
-    const g2 = ctx.createGain(); g2.gain.value = 0.18;
-    o1.connect(g); o2.connect(g2); g2.connect(g);
-    g.connect(dryIn); g.connect(wetSend); g.connect(delay);
-    o1.start(t0); o2.start(t0); o1.stop(t0 + 2.4); o2.stop(t0 + 0.9);
-    noteCount++;
-  }
-
-  function scheduleStep(stepAbs, t) {
-    const barIdx = Math.floor(stepAbs / 8) % BARS.length;
-    const s = stepAbs % 8;
-    const bar = BARS[barIdx];
-    if (s === 0) {
-      const barDur = BEAT * 4;
-      for (const n of bar.pad) padNote(midi(n), t, barDur);
-      bassNote(midi(bar.bass + 12), t, barDur);
-    }
-    const m = bar.mel[s];
-    if (m != null) {
-      // 가끔 한 음은 살짝 쉬어가 더 여유롭게
-      const rest = (s === 3 || s === 6) && (Math.floor(stepAbs / 8) % 3 === 1);
-      if (!rest) boxNote(midi(m), t, s === 0 ? 0.95 : 0.72);
-    }
-    // 가끔 아주 높은 별빛 장식음
-    if (stepAbs % 16 === 11) boxNote(midi(bar.pad[bar.pad.length - 1] + 24), t + STEP * 0.5, 0.32);
-  }
-
-  function scheduler() {
-    if (!ctx || ctx.state !== 'running' || !enabled) return;
-    // 오래 쉬었거나 막 깨어난 경우 밀린 스텝을 몰아서 치지 않도록 기준을 현재로 맞춘다
-    if (nextStepTime < ctx.currentTime - 0.1) nextStepTime = ctx.currentTime + 0.08;
-    while (nextStepTime < ctx.currentTime + 0.9) {
-      scheduleStep(stepIndex, nextStepTime);
-      stepIndex++;
-      nextStepTime += STEP;
-    }
-  }
-
-  function startScheduler() {
-    if (started || !ctx) return;
-    started = true;
-    nextStepTime = ctx.currentTime + 0.25;
-    scheduler();
-    timer = setInterval(scheduler, 240);
-  }
-
-  function rampTo(v, sec) {
-    if (!master || !ctx) return;
-    targetGain = v;
+  function tryPlay() {
+    if (!audio || dead || !enabled || !wantPlaying) return;
+    if (!audio.paused) return;
     try {
-      const t = ctx.currentTime;
-      const cur = Math.max(0.0001, master.gain.value);
-      master.gain.cancelScheduledValues(t);
-      master.gain.setValueAtTime(cur, t);
-      master.gain.linearRampToValueAtTime(v, t + Math.max(0.05, sec));
-    } catch (e) { /* ignore */ }
+      const p = audio.play();
+      if (p && typeof p.then === 'function') {
+        p.then(() => {
+          // 자동재생 정책으로 막혔으면 다음 제스처에서 다시 시도
+          if (!startedAt) startedAt = performance.now();
+          if (enabled) fadeTo(TARGET_VOL, fadeInSec);
+        }).catch(() => { /* 조용히 무시 — 첫 사용자 제스처에서 재시도 */ });
+      } else {
+        if (!startedAt) startedAt = performance.now();
+        if (enabled) fadeTo(TARGET_VOL, fadeInSec);
+      }
+    } catch (e) { /* 조용히 무시 */ }
   }
 
-  /* 정책이 풀려 ctx가 running이 되면: 스케줄러 가동 + 2초 은은한 페이드인 */
-  function wake(fadeSec = 2.0) {
-    if (!ctx || !master || dead) return;
-    if (ctx.state !== 'running' || !enabled) return;
-    startScheduler();
-    if (targetGain !== MASTER || master.gain.value < MASTER * 0.9) {
-      if (!startedAt) startedAt = performance.now();
-      rampTo(MASTER, fadeSec);
-    }
-  }
-
-  /* 로드 직후 자동 재생 시도 · 첫 사용자 제스처에서도 호출 (여러 번 불러도 안전) */
-  function kick(fadeSec = 2.0) {
+  /* 로드 직후 자동 재생 시도 · 첫 사용자 제스처 · 🔊 버튼 ON에서 호출 (여러 번 불러도 안전) */
+  function kick(fadeSec = FADE_IN_SEC) {
     if (dead) return getState();
+    if (!audio) ensure();
+    if (!audio || dead) return getState();
+    fadeInSec = Math.max(0.8, Math.min(3.2, fadeSec || FADE_IN_SEC));
     if (!enabled) return getState();
-    kickCount++;
-    if (!ctx && !build()) { dead = true; return getState(); }
-    const sec = Math.min(2.5, Math.max(1.5, fadeSec));   // 요구 페이드인 범위 1.5~2.5초
-    try {
-      const p = ctx.state === 'suspended' && ctx.resume ? ctx.resume() : null;
-      if (p && p.then) p.then(() => wake(sec)).catch(() => { /* 제스처 전이면 나중에 다시 */ });
-    } catch (e) { /* ignore */ }
-    if (ctx.state === 'running') wake(sec);
+    wantPlaying = true;
+    if (audio.paused) tryPlay();
+    else if (audio.volume < TARGET_VOL * 0.98) fadeTo(TARGET_VOL, fadeInSec);
     return getState();
   }
 
-  /* compat: 기존 unlock 이름 유지 */
-  function unlock() { return kick(2.0); }
+  function unlock() { return kick(FADE_IN_SEC); }
 
   function setEnabled(v) {
     enabled = !!v;
-    if (enabled) kick(1.6);
-    else { if (ctx && master) rampTo(0.0001, 0.7); }
+    if (enabled) {
+      kick(1.8);
+    } else {
+      wantPlaying = false;
+      if (audio) {
+        fadeTo(0, FADE_OUT_SEC, () => {
+          if (!enabled && audio) { try { audio.pause(); } catch (e) { /* ignore */ } hiddenPaused = false; }
+        });
+      }
+    }
   }
 
   function onVisibility(visible) {
-    if (!ctx || !enabled) return;
+    if (!audio || dead) return;
     try {
-      if (visible) { const p = ctx.resume(); if (p && p.then) p.then(() => wake(2.0)).catch(() => {}); if (ctx.state === 'running') wake(2.0); }
-      else if (ctx.state === 'running') ctx.suspend();
+      if (visible) {
+        if (enabled && (hiddenPaused || wantPlaying) && audio.paused) { hiddenPaused = false; tryPlay(); }
+      } else if (!audio.paused) {
+        stopFade(); hiddenPaused = true; audio.pause();
+      }
     } catch (e) { /* ignore */ }
   }
 
   function getState() {
+    const playing = !!(audio && !audio.paused && enabled);
+    const dur = audio && isFinite(audio.duration) ? +audio.duration.toFixed(2) : 0;
     return {
-      supported: !!(window.AudioContext || window.webkitAudioContext),
-      created: !!ctx, state: ctx ? ctx.state : 'none', enabled, started,
-      master: master ? +master.gain.value.toFixed(3) : 0, target: targetGain, noteCount, step: stepIndex,
-      kickCount, startedAt: startedAt ? Math.round(startedAt) : 0,
-      audible: !!(ctx && ctx.state === 'running' && enabled && master && master.gain.value > 0.01)
+      mode: 'mp3', supported: typeof window !== 'undefined' && typeof window.Audio === 'function',
+      created: !!audio, state: playing ? 'running' : (audio ? 'suspended' : 'none'),
+      enabled, started: playing, playing, loop: audio ? !!audio.loop : false,
+      src: audio ? (audio.currentSrc || audio.src) : BGM_SRC,
+      currentTime: audio ? +audio.currentTime.toFixed(2) : 0, duration: dur,
+      volume: audio ? +audio.volume.toFixed(3) : 0, target: TARGET_VOL,
+      readyState: audio ? audio.readyState : 0, paused: audio ? audio.paused : true,
+      dead, error: lastError, startedAt: startedAt ? Math.round(startedAt) : 0,
+      audible: playing && audio.volume > 0.01
     };
   }
 

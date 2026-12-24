@@ -1,6 +1,7 @@
 /* ============================================================
-   별빛 무지개다리 — 별빛 추모관 2~5관 (v1.2.3)
+   별빛 무지개다리 — 별빛 추모관 2~5관 (v1.2.4)
    2관 온실 보타닉관 · 3관 스타라이트 화이트관 · 4관 구름 갤러리관 · 5관 별빛 도서관관
+   v1.2.4 — 추모칸 소품·용품 선반 좌표 전수 수정(창틀 선반 + 앞 선반턱 실측 배치, 사진 액자·명패를 프레임 안쪽으로)
    v1.2.3 — 꽃·간식·꾸미기 용품 20종 선반 배치(좌우·가운데 3슬롯) · 발광 소품 글로우
    각 관은 1관보다 크고, 인테리어·색감·가구·조명·소품 테마가 뚜렷하게 다르다.
    5관 별빛 도서관관은 1~5관 중 가장 크고 웅장한 대표(시그니처) 추모관.
@@ -9,9 +10,9 @@ import * as THREE from '../vendor/three.module.min.js';
 import {
   drawPlaque, drawPetPortrait, drawSignBoard, drawHallSign, drawGalleryArt, drawUrnPlate,
   drawNichePhoto, drawNameTag
-} from './art.js?v=1.2.3';
-import { makeGlowSprite, createProp } from './props.js?v=1.2.3';
-import { createDecorItem } from './decor.js?v=1.2.3';
+} from './art.js?v=1.2.4';
+import { makeGlowSprite, createProp, fitToSlot } from './props.js?v=1.2.4';
+import { createDecorItem } from './decor.js?v=1.2.4';
 
 const TAU = Math.PI * 2;
 
@@ -461,7 +462,7 @@ function buildNichesForHall(h, g, api, o) {
         photo: { w: L.w, h: L.h, cy: L.cy, ...evalRect(0, +(L.w + 0.05).toFixed(3), +(L.h + 0.05).toFixed(3), L.cy) },
         photoInner: { w: L.w, h: L.h, ...evalRect(0, L.w, L.h, L.cy) },
         tag: { w: L.tag.w, h: L.tag.h, cy: L.tag.cy, ...evalRect(0, L.tag.w, L.tag.h, L.tag.cy) },
-        decor: { scale: L.sc, slotX: L.slotX }
+        decor: { scale: L.sc, slotX: L.slotX, photoHalf: L.photoHalf, sill: L.sill, ledge: L.ledge, photoZ: L.photoZ }
       }
     };
   }
@@ -500,7 +501,19 @@ function themedLinkedLayout(o) {
   const slotW = 0.24;
   const sc = Math.max(0.55, Math.min(1.12, (lay.innerHalf - lay.w / 2 - 0.02) / 0.30));
   const slotX = +(lay.innerHalf - 0.02 - (slotW * sc) / 2).toFixed(3);
-  return { ...lay, tag, sc: +sc.toFixed(2), slotX, decorBaseY: -0.006, decorSideZ: 0.16, decorCenterZ: 0.24 };
+  /* ── v1.2.4 선반 구조 실측 ──
+     프레임(창틀)은 안쪽(z)으로 frameDepth만큼 돌아오고, 안쪽 하단 띠(높이 ft=frameThick)의 윗면이 사진 옆 '창틀 선반'이 된다.
+     그 앞(프레임 앞면 z=frameDepth ~ 실제 선반 앞끝/유리 안쪽 zFront)이 소품을 세우는 '앞 선반턱'. */
+  const fd = o.frameDepth != null ? o.frameDepth : 0.13;                              // 프레임 앞면 z = 창틀 선반 깊이
+  const shelfFront = (o.shelfDepth || 0.46) - (o.frameInset != null ? o.frameInset : 0.2);   // 선반 앞끝(로컬 z)
+  const glassZ = o.glassMat ? ((o.glassInset != null ? o.glassInset : 0.44) - (o.frameInset != null ? o.frameInset : 0.2)) : null;
+  const zFront = +Math.min(shelfFront - 0.006, glassZ != null ? glassZ - 0.012 : 9).toFixed(3);
+  const sill = { y: lay.ft, z0: 0.006, z1: +(fd - 0.006).toFixed(3) };                 // 창틀 안쪽 선반 (사진 액자 양옆)
+  const ledge = { y: -0.01, z0: +(fd + 0.006).toFixed(3), z1: zFront };               // 프레임 앞 선반턱 (한 줄 진열)
+  const photoHalf = +((lay.w + 0.05) / 2).toFixed(3);
+  return { ...lay, tag, sc: +sc.toFixed(2), slotX, decorBaseY: -0.01, decorSideZ: 0.12, decorCenterZ: 0.16,
+    zFront, glassZ, shelfFront: +shelfFront.toFixed(3), sill, ledge, photoHalf,
+    photoZ: 0.05, tagZ: 0.086, haloZ: -0.05 };
 }
 
 /* ── 테마형 링크 추모칸 (무료 3 + 프리미엄 1 — 실외 추모칸·1관과 미러링) ── */
@@ -521,7 +534,8 @@ function makeThemedLinkedNiche(h, g, api, o, def) {
   const lay = themedLinkedLayout(o);
 
   // ── v1.1.2 큰 메인 사진 카드 (상단 이름 띠 + 꽉 찬 사진) — 개구부 안에 맞춤 ──
-  const fr = new THREE.Group(); fr.position.set(0, lay.cy, 0.145); fr.rotation.x = -0.04; petG.add(fr);
+  // v1.2.4: 액자·명패를 프레임 안쪽(lay.photoZ)에 살짝 들여놓아, 앞 선반턱에 놓는 꽃·간식·용품이 액자·명패와 부딪히거나 명패를 가리지 않게 한다.
+  const fr = new THREE.Group(); fr.position.set(0, lay.cy, lay.photoZ); fr.rotation.x = -0.04; petG.add(fr);
   const frameMatN = new THREE.MeshStandardMaterial({ color: 0xffe6b8, roughness: 0.45, emissive: 0xffc46a, emissiveIntensity: 0.42, metalness: 0.15 });
   fr.add(new THREE.Mesh(new THREE.BoxGeometry(lay.w + 0.05, lay.h + 0.05, 0.03), frameMatN));
   const photoCv = makeCanvas(540, 630);
@@ -533,8 +547,8 @@ function makeThemedLinkedNiche(h, g, api, o, def) {
   const tagTex = canvasTex(tagCv, 4);
   const tagMat = new THREE.MeshStandardMaterial({ map: tagTex, transparent: true, alphaTest: 0.05, roughness: 0.7, emissive: 0xffffff, emissiveMap: tagTex, emissiveIntensity: 0.24 });
   const tag = new THREE.Mesh(new THREE.PlaneGeometry(lay.tag.w, lay.tag.h), tagMat);
-  tag.position.set(0, lay.tag.cy, lay.tag.z); tag.rotation.x = -0.1; petG.add(tag);
-  const tagBack = new THREE.Mesh(new THREE.BoxGeometry(lay.tag.w * 0.98, lay.tag.h * 0.94, 0.012), m.frame); tagBack.position.set(0, lay.tag.cy, lay.tag.z - 0.008); tagBack.rotation.x = -0.1; petG.add(tagBack);
+  tag.position.set(0, lay.tag.cy, lay.tagZ); tag.rotation.x = -0.1; petG.add(tag);
+  const tagBack = new THREE.Mesh(new THREE.BoxGeometry(lay.tag.w * 0.98, lay.tag.h * 0.94, 0.012), m.frame); tagBack.position.set(0, lay.tag.cy, lay.tagZ - 0.008); tagBack.rotation.x = -0.1; petG.add(tagBack);
   // 빈 자리 / 잠금 표지
   const signCv = makeCanvas(448, 210);
   const signTex = canvasTex(signCv, 4);
@@ -544,7 +558,7 @@ function makeThemedLinkedNiche(h, g, api, o, def) {
   sign.position.set(0, o.nicheH * 0.46, (o.frameDepth || 0.12) + 0.02); ng.add(sign);
   // 등록 추모칸 전용 따뜻한 스포트라이트 글로우 (빈 칸일 때는 은은하게)
   const halo = makeGlowSprite(api.glowTex, 0xffd88a, Math.max(lay.w, lay.h) * 2.9, 0);
-  halo.position.set(0, lay.cy, 0.04); ng.add(halo);
+  halo.position.set(0, lay.cy, lay.haloZ); ng.add(halo);
   const haloRec = api.regIndoorGlow(halo, 0.14);
   // 꾸미기 소품 그룹 (꽃 · 사진액자 · 간식)
   const decorG = new THREE.Group(); ng.add(decorG);
@@ -552,6 +566,40 @@ function makeThemedLinkedNiche(h, g, api, o, def) {
 
   const worldX = (lx) => h.cx + def.side * lx;
   const wz = h.zS + def.z;
+  /* ── v1.2.4 선반 배치 보정 ──
+     v1.2.3까지는 1관(선반 깊이 0.49)용 좌표에 linkedScale을 곱한 z값(0.47~0.68)을 그대로 썼기 때문에,
+     신규 2~5관(앞 선반턱 z≈0.13~0.32)에서는 소품이 선반 앞 허공에 떠 있었다.
+     이제는 스프라이트를 뺀 메시 실측 치수(fitToSlot)로 잘라
+       · 꾸미기 꽃·사진액자 → 창틀 안쪽 선반(사진 액자 양옆, y=frameThick)
+       · 용품 3개 + 꾸미기 간식 → 프레임 앞 선반턱에 가로 한 줄로 나란히
+     정확히 안착시킨다. */
+  let ledgeSnack = null;
+  const offFits = [];
+  function seatSill(f, sign) {
+    const sl = lay.sill, bandW = Math.max(0.05, lay.innerHalf - lay.photoHalf - 0.01);
+    const a = Math.min(f.base, (sl.z1 - sl.z0) / Math.max(f.bd, 1e-3), bandW / Math.max(f.bw, 1e-3));
+    const x = sign * (lay.photoHalf + 0.004 + bandW / 2) - f.bcx * a;
+    const z = (sl.z0 + sl.z1) / 2 - f.bcz * a;
+    f.item.scale.setScalar(a);
+    f.item.position.set(x, sl.y + 0.002 - f.bb.min.y * a, z);
+    return a;
+  }
+  function layoutLedge() {
+    const ordered = [];
+    if (offFits[0]) ordered.push(offFits[0]);
+    if (ledgeSnack) ordered.push(ledgeSnack);
+    if (offFits[1]) ordered.push(offFits[1]);
+    if (offFits[2]) ordered.push(offFits[2]);
+    const N = ordered.length; if (!N) return;
+    const lg = lay.ledge, D = Math.max(0.02, lg.z1 - lg.z0), zc = (lg.z0 + lg.z1) / 2;
+    const slotW = (lay.innerHalf * 2 - 0.02) / N;
+    ordered.forEach((f, i) => {
+      const cx = -lay.innerHalf + 0.01 + slotW * (i + 0.5);
+      const a = Math.min(f.base, D / Math.max(f.bd, 1e-3), (slotW - 0.02) / Math.max(f.bw, 1e-3));
+      f.item.scale.setScalar(a);
+      f.item.position.set(cx - f.bcx * a, lg.y - f.bb.min.y * a, zc - f.bcz * a);
+    });
+  }
   const clearDecor = (h0) => {
     while (decorG.children.length) {
       const c = decorG.children.pop();
@@ -562,8 +610,9 @@ function makeThemedLinkedNiche(h, g, api, o, def) {
         }
       });
     }
-    decorFrameItem = null;
+    decorFrameItem = null; ledgeSnack = null;
     if (h0) { h0._decorExtraImg = null; h0._decorCount = 0; h0._decorFrame = null; }
+    layoutLedge();
   };
   const handle = {
     isNiche: true, hallId: h.id, id: def.id, kind: def.kind, slot: def.slot, side: def.side, zc: wz, shelfY: def.y, group: ng, pet: null,
@@ -606,38 +655,37 @@ function makeThemedLinkedNiche(h, g, api, o, def) {
       if (!this.pet || !spec) return;
       this._decorExtraImg = opts.extraImg || null;
       const frameImg = opts.extraImg || opts.mainImg || this._photoImg || null;
-      const place = (cat, id, x, z, rotY) => {
-        if (!id) return;
+      const make = (cat, id, rotY) => {
+        if (!id) return null;
         let item;
-        try { item = createDecorItem(cat, id, { pet: this.pet, photoImg: cat === 'frame' ? frameImg : null, low: true, frameStyle: id }); } catch (e) { return; }
-        item.position.set(x, lay.decorBaseY, z); item.rotation.y = rotY;
-        decorG.add(item);
+        try { item = createDecorItem(cat, id, { pet: this.pet, photoImg: cat === 'frame' ? frameImg : null, low: true, frameStyle: id }); } catch (e) { return null; }
+        const f = fitToSlot(item, rotY, lay.sc); decorG.add(item);
         if (cat === 'frame') { decorFrameItem = item; item.userData.rbPick = { type: 'memory', plot: this }; }
+        return f;
       };
-      place('flower', spec.flower, -lay.slotX, lay.decorSideZ, 0.28);
-      place('frame', spec.frame, lay.slotX, lay.decorSideZ, -0.28);
-      place('snack', spec.snack, 0, lay.decorCenterZ, 0);
+      const fl = make('flower', spec.flower, 0.22); if (fl) seatSill(fl, -1);
+      const fr = make('frame', spec.frame, -0.22); if (fr) seatSill(fr, 1);
+      ledgeSnack = make('snack', spec.snack, 0);
       this._decorCount = decorG.children.length;
       this._decorFrame = decorFrameItem;
+      layoutLedge();
     },
     clearDecor() { clearDecor(this); this._decorCount = 0; },
     refreshDecorPhoto(mainImg, extraImg) { if (decorFrameItem && decorFrameItem.userData.setPhoto) { this._decorExtraImg = extraImg || null; decorFrameItem.userData.setPhoto(extraImg || mainImg || this._photoImg || null); } },
     addOffering(kind) {
       const k = ({ flower: 'daisy', snack: 'foodbowl', toy: 'bone' }[kind]) || kind;
       const prop = createProp(kind, { glowTex: api.glowTex, low: true });
-      const slot = this.offerings.length;
-      const posx = [-0.33, 0.34, 0.0][slot % 3] * s, posz = [0.47, 0.47, 0.54][slot % 3] * s;
-      prop.position.set(posx, 0.004, posz);
-      prop.rotation.y = (Math.random() - 0.5) * 0.4;
-      prop.scale.setScalar((k === 'lantern' ? 0.34 : 0.33) * s);
+      const base = (k === 'lantern' ? 0.34 : 0.33) * s;
+      const f = fitToSlot(prop, (Math.random() - 0.5) * 0.24, base);
       ng.add(prop);
-      (prop.userData.glowSprites || []).forEach(({ sprite, base }) => api.regIndoorGlow(sprite, base * 0.85));
-      if (k === 'lantern') { const sp2 = makeGlowSprite(api.glowTex, 0xffd27a, 1.6 * s, 0); sp2.position.set(posx, 0.14 * s, posz + 0.02); ng.add(sp2); api.regIndoorGlow(sp2, 0.55); }
-      this.offerings.push(prop);
-      while (this.offerings.length > 3) { const old = this.offerings.shift(); ng.remove(old); }
+      (prop.userData.glowSprites || []).forEach(({ sprite, base: b }) => api.regIndoorGlow(sprite, b * 0.85));
+      if (k === 'lantern') { const sp2 = makeGlowSprite(api.glowTex, 0xffd27a, 6.2, 0); sp2.position.set(0, 0.34, 0.02); prop.add(sp2); api.regIndoorGlow(sp2, 0.55); }
+      this.offerings.push(prop); offFits.push(f);
+      while (this.offerings.length > 3) { const old = this.offerings.shift(); ng.remove(old); offFits.shift(); }
+      layoutLedge();
       return prop;
     },
-    removeAllOfferings() { this.offerings.forEach((o) => ng.remove(o)); this.offerings = []; }
+    removeAllOfferings() { this.offerings.forEach((o) => ng.remove(o)); this.offerings = []; offFits.length = 0; layoutLedge(); }
   };
   if (def.pet) handle.applyPet(def.pet); else handle.showEmpty();
   photo.userData.rbPick = { type: 'main', plot: handle };
@@ -958,7 +1006,7 @@ function buildHall3(h, api) {
     shelfMat: whiteMid, dividerMat: goldSoft,
     frameGeo: rectFrameGeo(nicheW, nicheH, 0.085, 0.13), frameMat, frameInset: 0.2, frameDepth: 0.13,
     backGeo: rectPanelGeo(nicheW, nicheH, 0.085), backMat, backInset: 0.11,
-    latticeGeo: new THREE.PlaneGeometry(nicheW - 0.17, nicheH - 0.17).translate(0, nicheH / 2, 0), latticeMat: latMat, latticeInset: 0.32,
+    latticeGeo: new THREE.PlaneGeometry(nicheW - 0.17, nicheH - 0.17).translate(0, nicheH / 2, 0), latticeMat: latMat, latticeInset: 0.21,  // v1.2.4: 사진 카드(photoZ 0.05) 뒤로 물림 — 창호 격자가 사진 앞을 가리지 않게
     coveMat: new THREE.MeshBasicMaterial({ color: 0xffe9c8 }),
     cardW: 0.527, cardH: 0.64, cardY: 0.46, cardInset: 0.24,
     urnInset: 0.38, urnZOff: 0.3,

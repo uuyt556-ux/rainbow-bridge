@@ -6,7 +6,7 @@
    - 1:1 톡 · 단체방: 친구를 골라 방 만들기 · 초대 · 나가기 · 메시지 송수신(폴링) · 안 읽음
    - 방 참여자만 메시지 이력을 조회할 수 있다(서버가 403 not_member 로 막음)
    ============================================================ */
-import { loadSession, CHAT_API } from './auth.js?v=1.2.3';
+import { loadSession, CHAT_API } from './auth.js?v=1.2.4';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 function timeLabel(ts) {

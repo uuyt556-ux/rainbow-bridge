@@ -5,7 +5,7 @@
    모든 소품은 밑면 y=0, 가로 0.24 · 세로 0.33 이내로 설계한다.
    ============================================================ */
 import * as THREE from '../vendor/three.module.min.js';
-import { drawDecorPhoto } from './art.js?v=1.2.3';
+import { drawDecorPhoto } from './art.js?v=1.2.4';
 
 const mat = (color, opts = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.75, ...opts });
 const add = (parent, geo, m, x = 0, y = 0, z = 0) => { const mesh = new THREE.Mesh(geo, m); mesh.position.set(x, y, z); parent.add(mesh); return mesh; };

@@ -7,9 +7,9 @@
    - 광장 채팅: 접속한 시점 이후의 실시간 대화만 표시(과거 이력 없음)
    ============================================================ */
 import * as THREE from '../vendor/three.module.min.js';
-import { createGuardian } from './avatar.js?v=1.2.3';
-import { AVATARS } from './data.js?v=1.2.3';
-import { CHAT_API, loadSession } from './auth.js?v=1.2.3';
+import { createGuardian } from './avatar.js?v=1.2.4';
+import { AVATARS } from './data.js?v=1.2.4';
+import { CHAT_API, loadSession } from './auth.js?v=1.2.4';
 
 export const ZONE_LABELS = {
   outdoor: '야외 정원',

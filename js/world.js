@@ -1,7 +1,8 @@
 /* ============================================================
-   별빛 무지개다리 — 3D 추모 정원 월드 (v1.2.3)
+   별빛 무지개다리 — 3D 추모 정원 월드 (v1.2.4)
    무지개다리 · 별빛 연못 · 기억의 나무 광장 · 내/샘플 추모 정원
    별빛 추모관 5개관 (1관 + 2관 온실 · 3관 스타라이트 화이트관 · 4관 갤러리 · 5관 도서관)
+   v1.2.4 — 추모칸 선반 좌표 수정(1관·정원 제단 포함) · 종합 안내판 재배치(3관 입구 기둥·가로등 겁침 해소)
    v1.2.3 — 꽃·간식·꾸미기 용품 20종(1,000~3,000원) 선반 배치
    v1.2.1 — 별빛 지기 루미 3D 모션(날갯짓·후광·기울기·호버링·발광 펄스·기쁨 한 바퀴)과
             기억의 나무 주변 유영 · 플레이어 곁 따라다니기(시선 보간 · 나무/충돌체 클램프)
@@ -10,15 +11,15 @@ import * as THREE from '../vendor/three.module.min.js';
 import {
   makeGlowTexture, makeDotTexture, makeStarTexture, makePetalTexture, makeHeartTexture, makeRingTexture,
   ParticlePool, noMip
-} from './fx.js?v=1.2.3';
+} from './fx.js?v=1.2.4';
 import {
   drawPetPortrait, drawFramePlaceholder, drawPlaque, drawSignBoard, drawNotesBoard, drawWelcomeSign, drawHallSign, drawGuideBoard, drawGalleryArt, drawPhotoIntoCtx,
   drawMiniCard, drawUrnPlate, roundRect, wrapText, hexCss, drawNichePhoto, drawNameTag
-} from './art.js?v=1.2.3';
-import { createProp, makeGlowSprite } from './props.js?v=1.2.3';
-import { buildNewHalls } from './halls.js?v=1.2.3';
-import { createDecorItem } from './decor.js?v=1.2.3';
-import { SAMPLE_PETS, WISH_COLORS, HALL_GUIDE } from './data.js?v=1.2.3';
+} from './art.js?v=1.2.4';
+import { createProp, makeGlowSprite, fitToSlot } from './props.js?v=1.2.4';
+import { buildNewHalls } from './halls.js?v=1.2.4';
+import { createDecorItem } from './decor.js?v=1.2.4';
+import { SAMPLE_PETS, WISH_COLORS, HALL_GUIDE } from './data.js?v=1.2.4';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -697,6 +698,7 @@ export function createWorld({ renderer }) {
     { name: '내 아이 추모 정원', desc: '우리 아이 추모칸', color: '#f0a896' },
     { name: '샘플 추모 정원', desc: '다른 보호자들의 기억', color: '#c6b4ef' }
   ];
+  const guideBoards = [];
   function makeGuideBoard(x, z, ry) {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.rotation.y = ry;
     const wood = new THREE.MeshStandardMaterial({ color: 0xe8c9a8, roughness: 0.85 });
@@ -726,11 +728,17 @@ export function createWorld({ renderer }) {
     const lampMat = regLantern(new THREE.MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffcc6a, emissiveIntensity: 0.6, roughness: 0.4 }), 1.2);
     const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 8), lampMat); lamp.position.set(0, B_Y + 1.2, 0.06); g.add(lamp);
     const sp = makeGlowSprite(glowTex, 0xffd88a, 1.3, 0); sp.position.copy(lamp.position); g.add(sp); regGlow(sp, 0.7);
-    scene.add(g); addCollider(x, z, 1.35); return g;
+    scene.add(g); addCollider(x, z, 1.35); guideBoards.push({ g, x, z, ry }); return g;
   }
-  makeGuideBoard(4.2, 10.4, -0.34);   // 입구 정원 — 들어오는 길가 종합 안내판
-  makeGuideBoard(-2.0, -51.6, 0.36);  // 추모관 단지 광장 (4관·5관 사이 — 광장에서 바라보는 종합 안내판)
-  makeGuideBoard(20.4, -25.0, -0.57); // 3관 앞뜰 분기점
+  /* v1.2.4 안내판 재배치 — 사용자 제보: 3관 입구 안내판이 흰 기둥을 관통하고 가로등이 왼쪽 글자를 가림.
+     · 3관 앞뜰 안내판: 입구 기둥·현판·처마(기단 z≥-23.3) 밖, 두 갈래 길 사이 분기점 잔디로 이동하고
+       3관 입구·광장 쪽을 바라보게(ry 2.19) 부려 보호자가 입구에 서서 바로 읽을 수 있게 함 (기둥·가로등과 2.7m 이상 여유).
+     · 입구 정원 안내판: 오른쪽 가로등(2.9,11.0)과 길 모서리에서 떨어져 별빛 연못 북동쪽 잔디로 이동·
+       입구 광장과 정문 쪽을 바라보게(ry -0.74) 바꿈.
+     · 추모관 단지 광장 안내판: 광장 테두리와 살짝 겹치던 것을 0.5m 뒤로 물림 (4관·5관 사이 중앙). */
+  makeGuideBoard(6.4, 7.6, -0.74);     // 입구 정원 — 연못 북동쪽 잔디, 입구 광장 쪽을 바라봄
+  makeGuideBoard(-2.2, -52.0, 0.36);   // 추모관 단지 광장 (4관·5관 사이)
+  makeGuideBoard(17.6, -18.2, 2.19);   // 3관 앞뜰 분기점 — 3관 입구·광장 쪽을 바라봄
 
 
   // 벤치
@@ -911,6 +919,27 @@ export function createWorld({ renderer }) {
     addCollider(def.x, def.z, 1.62);
     addCollider(def.x + dx * 1.35, def.z + dz * 1.35, 0.52);
 
+    /* v1.2.4 — 제단(받침대) 위에 용품 여러 개를 조금씩 떨어뜨려 나란히 안착 (예전에는 모두 같은 자리에 겹쳐 쌓였다) */
+    const pedFits = [];
+    const PED = { x: def.x + dx * 1.35, z: def.z + dz * 1.35, y: 0.603, R: 0.40 };
+    function layoutPedestal() {
+      const N = pedFits.length; if (!N) return;
+      /* 제단 위 원형 배치: 한 바퀴 고리(반지름 rN)에 같은 각도로 떨어뜨려 서로 즐치지 않으면서 제단(반지름 0.40) 안에만 머물게 */
+      const R = PED.R, rN = N === 1 ? 0 : N === 2 ? 0.21 : 0.22;
+      const chordHalf = N === 1 ? R : rN * Math.sin(Math.PI / N);
+      const maxRad = Math.max(0.05, Math.min(R - rN - 0.006, chordHalf - 0.008));
+      const cs = Math.cos(yaw), sn = Math.sin(yaw);
+      pedFits.forEach((f, i) => {
+        const ang = N === 2 ? (i === 0 ? Math.PI / 2 : -Math.PI / 2) : (i / N) * Math.PI * 2;
+        const lx = rN * Math.sin(ang), lz = rN * Math.cos(ang);   // plot-local: +z = 정면(dir)
+        const ri = Math.max(Math.hypot(f.bb.min.x - f.bcx, f.bb.min.z - f.bcz), Math.hypot(f.bb.max.x - f.bcx, f.bb.min.z - f.bcz), Math.hypot(f.bb.min.x - f.bcx, f.bb.max.z - f.bcz), Math.hypot(f.bb.max.x - f.bcx, f.bb.max.z - f.bcz));
+        const a = Math.min(f.base, maxRad / Math.max(ri, 1e-3));
+        const sx = PED.x + lx * cs + lz * sn, sz = PED.z - lx * sn + lz * cs;
+        f.item.scale.setScalar(a);
+        f.item.position.set(sx - f.bcx * a, PED.y - f.bb.min.y * a, sz - f.bcz * a);
+      });
+    }
+
     const frontSpot = { x: def.x + dx * 2.15, z: def.z + dz * 2.15 };
     const standYaw = Math.atan2(-dx, -dz);
     const pedestalTop = new THREE.Vector3(def.x + dx * 1.35, 0.605, def.z + dz * 1.35);
@@ -962,23 +991,22 @@ export function createWorld({ renderer }) {
       },
       addOffering(kind, { silent = false } = {}) {
         const prop = createProp(kind, { glowTex });
-        prop.position.copy(pedestalTop);
-        prop.position.y = 0.605;
         prop.rotation.y = Math.random() * TAU;
-        prop.scale.setScalar(kind === 'lantern' ? 1.12 : 1.2);
+        const f = fitToSlot(prop, prop.rotation.y, kind === 'lantern' ? 1.12 : 1.2);
         scene.add(prop);
         (prop.userData.glowSprites || []).forEach(({ sprite, base }) => regGlow(sprite, base * 0.85));
         if (kind === 'lantern') {
-          const sp = makeGlowSprite(glowTex, 0xffd27a, 2.4, 0); sp.position.copy(pedestalTop).setY(0.85); scene.add(sp); regGlow(sp, 0.4);
+          const sp = makeGlowSprite(glowTex, 0xffd27a, 0.85, 0); sp.position.set(0, 0.3, 0.02); prop.add(sp); regGlow(sp, 0.4);
         }
-        this.offerings.push(prop);
+        this.offerings.push(prop); pedFits.push(f);
         while (this.offerings.length > 3) {
           const old = this.offerings.shift();
-          scene.remove(old);
+          scene.remove(old); pedFits.shift();
         }
+        layoutPedestal();
         return prop;
       },
-      removeAllOfferings() { this.offerings.forEach((o) => scene.remove(o)); this.offerings = []; },
+      removeAllOfferings() { this.offerings.forEach((o) => scene.remove(o)); this.offerings = []; pedFits.length = 0; },
       setDecor(spec, opts = {}) {
         while (decorG.children.length) {
           const c = decorG.children.pop();
@@ -991,7 +1019,7 @@ export function createWorld({ renderer }) {
         const slots = {
           flower: { x: -0.62, y: 0.28, z: 0.7, ry: 0.3, sc: 0.85 },
           frame: { x: 0.58, y: 0.28, z: 0.88, ry: -0.25, sc: 0.85 },
-          snack: { x: 0.0, y: 0.28, z: 0.95, ry: 0, sc: 0.85 }
+          snack: { x: 0.0, y: 0.28, z: 0.86, ry: 0, sc: 0.85 }   // v1.2.4: 받침대 옆면(≈1.015)과 맞부딪히지 않게 살짝 앞으로
         };
         for (const [cat, id] of [['flower', spec.flower], ['frame', spec.frame], ['snack', spec.snack]]) {
           if (!id) continue;
@@ -1297,21 +1325,16 @@ export function createWorld({ renderer }) {
   function makeNicheDecorGroup(parent) {
     const decorG = new THREE.Group(); parent.add(decorG); return decorG;
   }
-  function placeNicheDecor(decorG, owner, spec, opts, slots) {
-    clearDecorGroup(decorG, owner);
-    if (!owner.pet || !spec) return;
-    owner._decorExtraImg = opts.extraImg || null;
-    const frameImg = opts.extraImg || opts.mainImg || owner._photoImg || null;
-    for (const [cat, id] of [['flower', spec.flower], ['frame', spec.frame], ['snack', spec.snack]]) {
-      if (!id) continue;
-      const sl = slots[cat]; if (!sl) continue;
-      let item;
-      try { item = createDecorItem(cat, id, { pet: owner.pet, photoImg: cat === 'frame' ? frameImg : null, low: true, frameStyle: id }); } catch (e) { continue; }
-      item.position.set(sl.x, sl.y, sl.z); item.rotation.y = sl.ry; item.scale.setScalar(sl.sc || 1);
-      decorG.add(item);
-      if (cat === 'frame') { owner._decorFrame = item; item.userData.rbPick = { type: 'memory', plot: owner }; }
-    }
-    owner._decorCount = decorG.children.length;
+  /* v1.2.4 — 1관 하우스형 추모칸: 앞 선반턱(하우스 앞면 0.28~0.49)에 용품·간식 소품, 창틀 안쪽(사진 엑자 옆)에 꾸미기 꽃·엑자 */
+  const H1_LEDGE = { y: 0, z0: 0.286, z1: 0.484, half: 0.405 };
+  const H1_SILL = { y: 0.045, z0: 0.055, z1: 0.274, half: 0.405, photoHalf: 0.2525 };
+  function seatH1Sill(sign, f) {
+    const bandW = Math.max(0.05, H1_SILL.half - H1_SILL.photoHalf - 0.012), D = H1_SILL.z1 - H1_SILL.z0;
+    const a = Math.min(f.base, D / Math.max(f.bd, 1e-3), bandW / Math.max(f.bw, 1e-3));
+    const x = sign * (H1_SILL.photoHalf + 0.004 + bandW / 2) - f.bcx * a;
+    const z = (H1_SILL.z0 + H1_SILL.z1) / 2 - f.bcz * a;
+    f.item.scale.setScalar(a);
+    f.item.position.set(x, H1_SILL.y + 0.002 - f.bb.min.y * a, z);
   }
 
   function makeLinkedNiche(side, zc, shelfY, link) {
@@ -1343,6 +1366,24 @@ export function createWorld({ renderer }) {
     const haloRec = regIndoorGlow(halo, 0.14);
     // 꾸미기 소품 그룹 (꽃 · 사진액자 · 간식)
     const decorG = makeNicheDecorGroup(g);
+    let h1SnackFit = null;          // 꾸미기 간식(앞 선반턱)
+    const h1OffFits = [];           // 용품(최근 3개) 피팅
+    function layoutH1Ledge() {
+      const ordered = [];
+      if (h1OffFits[0]) ordered.push(h1OffFits[0]);
+      if (h1SnackFit) ordered.push(h1SnackFit);
+      if (h1OffFits[1]) ordered.push(h1OffFits[1]);
+      if (h1OffFits[2]) ordered.push(h1OffFits[2]);
+      const N = ordered.length; if (!N) return;
+      const lg = H1_LEDGE, D = lg.z1 - lg.z0, zc = (lg.z0 + lg.z1) / 2;
+      const slotW = (lg.half * 2 - 0.01) / N;
+      ordered.forEach((f, i) => {
+        const cx = -lg.half + 0.005 + slotW * (i + 0.5);
+        const a = Math.min(f.base, D / Math.max(f.bd, 1e-3), (slotW - 0.02) / Math.max(f.bw, 1e-3));
+        f.item.scale.setScalar(a);
+        f.item.position.set(cx - f.bcx * a, lg.y - f.bb.min.y * a, zc - f.bcz * a);
+      });
+    }
 
     const handle = {
       isNiche: true, hallId: 'hall1', id: link.id, kind: link.kind, slot: link.slot, side, zc, shelfY, group: g, pet: null,
@@ -1355,7 +1396,7 @@ export function createWorld({ renderer }) {
       showEmpty() {
         this.pet = null; petG.visible = false; sign.visible = true;
         haloRec.base = 0.14;
-        clearDecorGroup(decorG, this);
+        h1SnackFit = null; clearDecorGroup(decorG, this); layoutH1Ledge();
         drawSignBoard(signCv, link.kind === 'premium'
           ? { title: '💎 프리미엄 추모칸', sub: '프리미엄 추모관에서 열려요', accent: '#e6c26a' }
           : { title: '＋ 우리 아이 추모칸', sub: '다가가서 우리 아이를 등록해 보세요', accent: '#f0a896' }, 448);
@@ -1379,30 +1420,41 @@ export function createWorld({ renderer }) {
       },
       setPhotoDataUrl(url) { return new Promise((resolve) => { const img = new Image(); img.onload = () => { this.setPhotoFromImage(img); resolve(true); }; img.onerror = () => { this.setPhotoPlaceholder(); resolve(false); }; img.src = url; }); },
       setDecor(spec, opts = {}) {
-        placeNicheDecor(decorG, this, spec, opts, {
-          flower: { x: -L.slotX, y: L.decorSideY, z: L.decorSideZ, ry: 0.28, sc: L.sc },
-          frame: { x: L.slotX, y: L.decorSideY, z: L.decorSideZ, ry: -0.28, sc: L.sc },
-          snack: { x: 0, y: L.decorCenterY, z: L.decorCenterZ, ry: 0, sc: L.sc }
-        });
+        clearDecorGroup(decorG, this); h1SnackFit = null;
+        if (this.pet && spec) {
+          this._decorExtraImg = opts.extraImg || null;
+          const frameImg = opts.extraImg || opts.mainImg || this._photoImg || null;
+          for (const [cat, id, sign, ry] of [['flower', spec.flower, -1, 0.24], ['frame', spec.frame, 1, -0.24]]) {
+            if (!id) continue;
+            let item;
+            try { item = createDecorItem(cat, id, { pet: this.pet, photoImg: cat === 'frame' ? frameImg : null, low: true, frameStyle: id }); } catch (e) { continue; }
+            const f = fitToSlot(item, ry, L.sc); decorG.add(item); seatH1Sill(sign, f);
+            if (cat === 'frame') { this._decorFrame = item; item.userData.rbPick = { type: 'memory', plot: this }; }
+          }
+          if (spec.snack) {
+            let item = null;
+            try { item = createDecorItem('snack', spec.snack, { pet: this.pet, low: true }); } catch (e) { item = null; }
+            if (item) { h1SnackFit = fitToSlot(item, 0, L.sc); decorG.add(item); }
+          }
+        }
+        this._decorCount = decorG.children.length;
+        layoutH1Ledge();
       },
-      clearDecor() { clearDecorGroup(decorG, this); },
+      clearDecor() { clearDecorGroup(decorG, this); h1SnackFit = null; layoutH1Ledge(); },
       refreshDecorPhoto(mainImg, extraImg) { if (this._decorFrame && this._decorFrame.userData.setPhoto) { this._decorExtraImg = extraImg || null; this._decorFrame.userData.setPhoto(extraImg || mainImg || this._photoImg || null); } },
       addOffering(kind) {
         const k = ({ flower: 'daisy', snack: 'foodbowl', toy: 'bone' }[kind]) || kind;
         const prop = createProp(kind, { glowTex, low: true });
-        const slot = this.offerings.length;
-        const posx = [-0.33, 0.34, 0.0][slot % 3], posz = [0.47, 0.47, 0.54][slot % 3];
-        prop.position.set(posx, 0.004, posz);
-        prop.rotation.y = (Math.random() - 0.5) * 0.4;
-        prop.scale.setScalar(k === 'lantern' ? 0.34 : 0.33);
+        const f = fitToSlot(prop, (Math.random() - 0.5) * 0.24, k === 'lantern' ? 0.34 : 0.33);
         g.add(prop);
         (prop.userData.glowSprites || []).forEach(({ sprite, base }) => regIndoorGlow(sprite, base * 0.85));
-        if (k === 'lantern') { const sp2 = makeGlowSprite(glowTex, 0xffd27a, 1.6, 0); sp2.position.set(posx, 0.14, posz + 0.02); g.add(sp2); regIndoorGlow(sp2, 0.55); }
-        this.offerings.push(prop);
-        while (this.offerings.length > 3) { const old = this.offerings.shift(); g.remove(old); }
+        if (k === 'lantern') { const sp2 = makeGlowSprite(glowTex, 0xffd27a, 5.6, 0); sp2.position.set(0, 0.34, 0.02); prop.add(sp2); regIndoorGlow(sp2, 0.55); }
+        this.offerings.push(prop); h1OffFits.push(f);
+        while (this.offerings.length > 3) { const old = this.offerings.shift(); g.remove(old); h1OffFits.shift(); }
+        layoutH1Ledge();
         return prop;
       },
-      removeAllOfferings() { this.offerings.forEach((o) => g.remove(o)); this.offerings = []; }
+      removeAllOfferings() { this.offerings.forEach((o) => g.remove(o)); this.offerings = []; h1OffFits.length = 0; layoutH1Ledge(); }
     };
     photo.userData.rbPick = { type: 'main', plot: handle };
     sign.userData.rbPick = { type: 'sign', plot: handle };
@@ -2165,6 +2217,6 @@ export function createWorld({ renderer }) {
     niches, nicheById, pairedById, interactables: [...plots, ...niches], isInsideHall, hallAt, halls: HALL_META, HALL, seats,
     burst, setFxScale, addGlow, addPool, addCollider, colliders,
     onPath, BRIDGE, LAMP_POS, PATH_DISCS, PATH_SEGS,
-    pickAt, pickDebugPoints, genericCards
+    pickAt, pickDebugPoints, genericCards, guideBoards
   };
 }

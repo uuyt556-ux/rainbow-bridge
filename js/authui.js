@@ -4,9 +4,9 @@
    - 회원가입 탭: 아이디 · 비밀번호 · 닉네임 · 집사 아바타(4종) 선택
    - 세션은 auth.js(localStorage 'rainbow.auth.v1') 에 보관
    ============================================================ */
-import { AVATARS } from './data.js?v=1.2.3';
-import { avatarSvg } from './avatarsvg.js?v=1.2.3';
-import { authLogin, authRegister, authLogout, authErrorText, saveSession, clearSession, loadSession } from './auth.js?v=1.2.3';
+import { AVATARS } from './data.js?v=1.2.4';
+import { avatarSvg } from './avatarsvg.js?v=1.2.4';
+import { authLogin, authRegister, authLogout, authErrorText, saveSession, clearSession, loadSession } from './auth.js?v=1.2.4';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

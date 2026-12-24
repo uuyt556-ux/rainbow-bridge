@@ -1,6 +1,8 @@
 /* ============================================================
-   별빛 무지개다리 — 메인 컨트롤러 (v1.2.3)
+   별빛 무지개다리 — 메인 컨트롤러 (v1.2.4)
    입장 · 3D 정원 조작 · 추모칸 등록 · 공양 · 소원등 · 위로 한마디
+   v1.2.4: 추모칸 소품·용품 선반 좌표 전수 수정(2~5관·정원) · 안내판 재배치(3관 입구 겹침 해소) ·
+           배경음악을 오리지널 연주곡 MP3(assets/bgm-starlight.mp3)로 교체
    v1.2.3: 꽃 · 간식 · 꾸미기 용품 20종(1,000~3,000원) 카테고리 탭 · 3D 선반 배치 · 추모칸 꾸미기 연동
    v1.2.2: 3관 스타라이트 화이트관 화이트 리모델링 · 앞쪽 현판 교체
    v1.2.1: 별빛 지기 루미 3D 모션 · 기억의 나무 주변 유영/플레이어 따라다니기
@@ -10,20 +12,20 @@ import {
   APP_NAME, APP_MAKER, APP_VERSION, AVATARS, NICK_PRESETS, SPECIES, SPECIES_ORDER, ZONES, TIME_MODES,
   OFFERS, OFFER_CATS, OFFER_CAT_MAP, OFFER_MAP, OFFER_LINES, SAMPLE_PETS, GUARDIAN_NOTES, NPC_GREETINGS, NPC_REPLIES,
   NPC_KEYWORD_REPLIES, WISH_COLORS, PREMIUM_PLANS, SYMBOLS, SYMBOL_MAP, normalizeOfferKind
-} from './data.js?v=1.2.3';
+} from './data.js?v=1.2.4';
 import {
   loadState, saveState, savePhoto, loadPhoto, deletePhoto, compressPhoto, loadImage, upcomingEvents, fmtKo, fmtKoLong, ageText, todayStr
-} from './store.js?v=1.2.3';
-import { createWorld } from './world.js?v=1.2.3';
-import { createGuardian } from './avatar.js?v=1.2.3';
-import { createProp } from './props.js?v=1.2.3';
-import { hexCss, drawNichePhoto, drawMiniCard, MINI_CARDS } from './art.js?v=1.2.3';
-import { createAmbientMusic } from './music.js?v=1.2.3';
-import { avatarSvg } from './avatarsvg.js?v=1.2.3';
-import { CHAT_API, loadSession, saveSession, saveSessionUser, clearSession, authMe, authSetAvatar, authLogout } from './auth.js?v=1.2.3';
-import { createNet, ZONE_LABELS } from './net.js?v=1.2.3';
-import { createSocial } from './social.js?v=1.2.3';
-import { createAuthUi } from './authui.js?v=1.2.3';
+} from './store.js?v=1.2.4';
+import { createWorld } from './world.js?v=1.2.4';
+import { createGuardian } from './avatar.js?v=1.2.4';
+import { createProp } from './props.js?v=1.2.4';
+import { hexCss, drawNichePhoto, drawMiniCard, MINI_CARDS } from './art.js?v=1.2.4';
+import { createAmbientMusic } from './music.js?v=1.2.4';
+import { avatarSvg } from './avatarsvg.js?v=1.2.4';
+import { CHAT_API, loadSession, saveSession, saveSessionUser, clearSession, authMe, authSetAvatar, authLogout } from './auth.js?v=1.2.4';
+import { createNet, ZONE_LABELS } from './net.js?v=1.2.4';
+import { createSocial } from './social.js?v=1.2.4';
+import { createAuthUi } from './authui.js?v=1.2.4';
 
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => Array.from(document.querySelectorAll(s));
@@ -249,9 +251,10 @@ function teleportTo(x, z, yaw, camYaw, camPitch, camDist, snap = true, opts = {}
 
 /* ══════════════ 사운드 ══════════════ */
 let audioCtx = null;
-/* 은은한 배경음악 (v1.1.3) — 기본 ON. 로드 직후 자동 재생을 시도하고,
+/* 은은한 배경음악 (v1.2.4) — 기계적인 신스 대신 오리지널 연주곡 MP3(assets/bgm-starlight.mp3)를
+   HTMLAudioElement(loop)로 재생. 기본 ON. 로드 직후 자동 재생을 시도하고,
    브라우저 자동재생 정책으로 막혀 있으면 화면 어디든 첫 제스처에서 즉시 깨어나
-   2초 동안 은은하게 페이드인한다. 사용자가 🔊 버튼으로 끈 경우에만 저장·유지한다. */
+   부드럽게 페이드인한다. 사용자가 🔊 버튼으로 끈 경우에만 꺼짐을 저장·유지한다. */
 const music = createAmbientMusic();
 music.setEnabled(state.sound);
 function syncSoundUi() {
@@ -296,7 +299,7 @@ function chime(kind = 'click') {
       const o = audioCtx.createOscillator(), g = audioCtx.createGain();
       o.type = 'sine'; o.frequency.value = f;
       g.gain.setValueAtTime(0.0001, t0 + i * 0.11);
-      g.gain.linearRampToValueAtTime(0.07, t0 + i * 0.11 + 0.03);
+      g.gain.linearRampToValueAtTime(0.05, t0 + i * 0.11 + 0.03);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + i * 0.11 + 0.85);
       o.connect(g); g.connect(audioCtx.destination);
       o.start(t0 + i * 0.11); o.stop(t0 + i * 0.11 + 0.95);
@@ -1389,7 +1392,7 @@ function openDecorSheet(slot) {
   chime('click');
 }
 
-/* ══════════════ 공양 · 꽃 · 간식 · 꾸미기 용품 (v1.2.3) ══════════════ */
+/* ══════════════ 공양 · 꽃 · 간식 · 꾸미기 용품 (v1.2.4) ══════════════ */
 let offerPlot = null;
 let offerCat = 'all';
 function offerCatLabel(id) { const c = OFFER_CAT_MAP[id] || OFFER_CAT_MAP.all; return `${c.icon} ${c.label}`; }

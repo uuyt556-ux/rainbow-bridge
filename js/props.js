@@ -1,5 +1,5 @@
 /* ============================================================
-   별빛 무지개다리 — 3D 공양 · 용품 소품 (v1.2.3)
+   별빛 무지개다리 — 3D 공양 · 용품 소품 (v1.2.4)
    꽃: 데이지·튤립·국화·해바라기·무지개 꽃다발
    간식: 뼈다귀 쿠키·사료 그릇·연어 츄르·참치캔·고구마/치즈·생일 케이크·수제 간식 세트
    꾸미기: 미니 촛불·리본·뼈다귀 장난감·애착 공·방석/담요·별빛 등불·곰인형·스노우볼
@@ -24,6 +24,32 @@ const add = (parent, geo, m, x = 0, y = 0, z = 0) => {
 };
 
 const ALIAS = { flower: 'daisy', snack: 'foodbowl', toy: 'bone' };
+
+/* v1.2.4 — 선반 안착 계산용: 스프라이트(발광 글로우)를 제외한 메시만의 경계 상자.
+   item을 (위치 0·스케일 1)로 둔 뒤 회전만 반영한 상태에서 호출하면, 부모(추모칸 그룹) 기준 치수를 돌려준다. */
+export function meshBoundsInParent(obj) {
+  obj.updateMatrixWorld(true);
+  const box = new THREE.Box3(), tmp = new THREE.Box3();
+  obj.traverse((q) => {
+    if (!q.isMesh || !q.geometry) return;
+    if (!q.geometry.boundingBox) q.geometry.computeBoundingBox();
+    tmp.copy(q.geometry.boundingBox).applyMatrix4(q.matrixWorld);
+    box.union(tmp);
+  });
+  if (box.isEmpty()) box.set(new THREE.Vector3(-0.08, 0, -0.08), new THREE.Vector3(0.08, 0.16, 0.08));
+  return box;
+}
+
+/* v1.2.4 — 실측 치수로 선반 슬롯에 맞추기 위한 피팅 정보(회전 반영) */
+export function fitToSlot(item, rotY, base) {
+  item.rotation.set(0, rotY || 0, 0); item.position.set(0, 0, 0); item.scale.setScalar(1);
+  const bb = meshBoundsInParent(item);
+  return {
+    item, bb, base: base != null ? base : 1,
+    bw: bb.max.x - bb.min.x, bd: bb.max.z - bb.min.z,
+    bcx: (bb.min.x + bb.max.x) / 2, bcz: (bb.min.z + bb.max.z) / 2
+  };
+}
 
 function daisyHead(parent, x, y, z, r, petalM, centerM, low) {
   const head = new THREE.Group(); head.position.set(x, y, z); parent.add(head);

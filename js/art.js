@@ -679,7 +679,8 @@ export function drawWelcomeSign(canvas) {
 export function drawHallSign(canvas, opts = {}) {
   const {
     title = '별빛 추모관', sub = 'STARLIGHT MEMORIAL HALL',
-    bg1 = '#f8e8cf', bg2 = '#ecd4b0', border = '#c99a6b', ink = '#6d452c', ink2 = '#9a6f4a', icon = 'house'
+    bg1 = '#f8e8cf', bg2 = '#ecd4b0', border = '#c99a6b', ink = '#6d452c', ink2 = '#9a6f4a', icon = 'house',
+    iconInk = null, iconInk2 = null, border2 = 'rgba(160,120,80,0.35)', sheen = false
   } = opts;
   const W = 1200, H = 380;
   canvas.width = W; canvas.height = H;
@@ -687,8 +688,22 @@ export function drawHallSign(canvas, opts = {}) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, bg1); g.addColorStop(1, bg2);
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  // (v1.2.2) 화이트 아크릴·대리석 패널 느낌 — 대각선 광택과 아주 옅은 구름결 (옵션)
+  if (sheen) {
+    ctx.save();
+    const sh = ctx.createLinearGradient(0, 0, W, H);
+    sh.addColorStop(0.0, 'rgba(255,255,255,0)'); sh.addColorStop(0.22, 'rgba(255,255,255,0.55)'); sh.addColorStop(0.34, 'rgba(255,255,255,0)');
+    sh.addColorStop(0.62, 'rgba(255,255,255,0)'); sh.addColorStop(0.74, 'rgba(255,255,255,0.38)'); sh.addColorStop(0.86, 'rgba(255,255,255,0)');
+    ctx.fillStyle = sh; ctx.fillRect(0, 0, W, H);
+    for (const [vx, vy, vr, va] of [[220, 110, 260, 0.06], [860, 250, 300, 0.05], [520, 330, 220, 0.045]]) {
+      const vg = ctx.createRadialGradient(vx, vy, 0, vx, vy, vr);
+      vg.addColorStop(0, `rgba(190,170,130,${va})`); vg.addColorStop(1, 'rgba(190,170,130,0)');
+      ctx.fillStyle = vg; ctx.beginPath(); ctx.ellipse(vx, vy, vr, vr * 0.32, -0.3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
   ctx.strokeStyle = border; ctx.lineWidth = 14; ctx.strokeRect(12, 12, W - 24, H - 24);
-  ctx.strokeStyle = 'rgba(160,120,80,0.35)'; ctx.lineWidth = 3; ctx.strokeRect(28, 28, W - 56, H - 56);
+  ctx.strokeStyle = border2; ctx.lineWidth = 3; ctx.strokeRect(28, 28, W - 56, H - 56);
   // 아이콘 (테마별)
   ctx.save(); ctx.translate(W / 2, 104);
   if (icon === 'leaf') {
@@ -697,11 +712,13 @@ export function drawHallSign(canvas, opts = {}) {
     ctx.fillStyle = 'rgba(127,191,149,0.85)';
     ctx.beginPath(); ctx.moveTo(0, -6); ctx.bezierCurveTo(-72, -22, -66, -70, -8, -66); ctx.bezierCurveTo(-2, -44, -2, -22, 0, -6); ctx.fill();
     ctx.beginPath(); ctx.moveTo(0, -12); ctx.bezierCurveTo(72, -30, 68, -76, 10, -70); ctx.bezierCurveTo(3, -48, 1, -28, 0, -12); ctx.fill();
-  } else if (icon === 'moon') {
-    ctx.fillStyle = ink; ctx.beginPath();
+  } else if (icon === 'moon' || icon === 'moonstar') {
+    const ic = iconInk || ink, ic2 = iconInk2 || ink2;
+    ctx.fillStyle = ic; ctx.beginPath();
     ctx.arc(-8, -14, 44, 0.55, Math.PI * 2 - 0.55, false); ctx.arc(14, -20, 36, Math.PI * 2 - 0.95, 0.95, true); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = ink2; ctx.lineWidth = 8; ctx.lineCap = 'round';
+    ctx.strokeStyle = ic2; ctx.lineWidth = 8; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(-78, 40); ctx.quadraticCurveTo(-42, 22, 0, 24); ctx.quadraticCurveTo(44, 26, 80, 40); ctx.stroke();
+    if (icon === 'moonstar') { drawStar(ctx, 56, -40, 18, ic); drawStar(ctx, 92, 2, 9, ic2); drawStar(ctx, -92, -36, 8, ic2); }
   } else if (icon === 'cloud') {
     ctx.fillStyle = 'rgba(182,168,232,0.85)';
     for (const [cx2, cy2, r] of [[-42, 0, 30], [-10, -22, 40], [30, -6, 34], [58, 8, 24], [-66, 12, 22]]) { ctx.beginPath(); ctx.arc(cx2, cy2, r, 0, Math.PI * 2); ctx.fill(); }

@@ -1,6 +1,7 @@
 /* ============================================================
-   별빛 무지개다리 — 메인 컨트롤러 (v1.2.1)
+   별빛 무지개다리 — 메인 컨트롤러 (v1.2.2)
    입장 · 3D 정원 조작 · 추모칸 등록 · 공양 · 소원등 · 위로 한마디
+   v1.2.2: 3관 스타라이트 화이트관 화이트 리모델링 · 앞쪽 현판 교체
    v1.2.1: 별빛 지기 루미 3D 모션 · 기억의 나무 주변 유영/플레이어 따라다니기
    ============================================================ */
 import * as THREE from '../vendor/three.module.min.js';
@@ -446,7 +447,7 @@ document.addEventListener('click', (e) => {
 });
 
 /* ══════════════ 사진 확대 보기 (라이트박스 · v1.1.3) ══════════════ */
-const LB_PLACE_NAMES = { hall1: '1관 별빛 추모관', hall2: '2관 온실 보타닉관', hall3: '3관 한옥 달빛관', hall4: '4관 구름 갤러리관', hall5: '5관 별빛 도서관관', outdoor: '야외 정원' };
+const LB_PLACE_NAMES = { hall1: '1관 별빛 추모관', hall2: '2관 온실 보타닉관', hall3: '3관 스타라이트 화이트관', hall4: '4관 구름 갤러리관', hall5: '5관 별빛 도서관관', outdoor: '야외 정원' };
 const defaultArtCache = new Map();
 const miniCardCache = new Map();
 function defaultNicheArtUrl(pet) {
@@ -754,7 +755,7 @@ function petIdForSlot(slot) { return 'mine-' + slot; }
 const PLACES = {
   hall1: { icon: '🏛', name: '1관 별빛 추모관' },
   hall2: { icon: '🌿', name: '2관 온실 보타닉관' },
-  hall3: { icon: '🏯', name: '3관 한옥 달빛관' },
+  hall3: { icon: '🤍', name: '3관 스타라이트 화이트관' },
   hall4: { icon: '☁️', name: '4관 구름 갤러리관' },
   hall5: { icon: '📚', name: '5관 별빛 도서관관' },
   mygarden: { icon: '🐾', name: '내 아이 추모 정원' }
@@ -987,7 +988,7 @@ function zoneNameAt(x, z) {
       if (z > world.HALL.zS - 0.6 && Math.abs(x) < 1.6) return '🏛 추모관 입구';
       return '🏛 별빛 추모관 1관';
     }
-    const shortName = { hall2: '2관 온실 보타닉관', hall3: '3관 한옥 달빛관', hall4: '4관 구름 갤러리관', hall5: '5관 별빛 도서관관' }[hall.id];
+    const shortName = { hall2: '2관 온실 보타닉관', hall3: '3관 스타라이트 화이트관', hall4: '4관 구름 갤러리관', hall5: '5관 별빛 도서관관' }[hall.id];
     return '🏛 ' + (shortName || hall.label);
   }
   if (Math.abs(x) <= 1.7 && Math.abs(z) <= 7.2) return '🌈 무지개다리';

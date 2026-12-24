@@ -15,7 +15,7 @@ export const ZONE_LABELS = {
   outdoor: '야외 정원',
   hall1: '1관 별빛 추모관',
   hall2: '2관 온실 보타닉관',
-  hall3: '3관 한옥 달빛관',
+  hall3: '3관 스타라이트 화이트관',
   hall4: '4관 구름 갤러리관',
   hall5: '5관 별빛 도서관관'
 };

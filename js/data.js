@@ -1,11 +1,11 @@
 /* ============================================================
-   별빛 무지개다리 — 정적 데이터 (v1.2.1)
+   별빛 무지개다리 — 정적 데이터 (v1.2.2)
    ============================================================ */
 
 export const APP_NAME = '별빛 무지개다리';
 export const APP_SUB = '반려동물 3D 온라인 추모관';
 export const APP_MAKER = '원철프로그램연구소';
-export const APP_VERSION = '1.2.1';
+export const APP_VERSION = '1.2.2';
 
 export const SPECIES = {
   dog: { label: '강아지', emoji: '🐶' },
@@ -34,7 +34,7 @@ export const TIME_MODES = [
 export const HALL_GUIDE = [
   { id: 'hall1', badge: '1관', name: '별빛 추모관', desc: '원목 격자 추모칸 · 따뜻한 조명', color: '#d9a066' },
   { id: 'hall2', badge: '2관', name: '온실 보타닉관', desc: '하늘빛 유리 온실 · 초록 정원', color: '#7fbf95' },
-  { id: 'hall3', badge: '3관', name: '한옥 달빛관', desc: '기와 처마 · 창호지 달빛 대청', color: '#b08050' },
+  { id: 'hall3', badge: '3관', name: '스타라이트 화이트관', desc: '순백 기둥 · 샴페인 골드 화이트 대청', color: '#a08a5c' },
   { id: 'hall4', badge: '4관', name: '구름 갤러리관', desc: '모던 화이트 · 아치 아트 갤러리', color: '#b6a8e8' },
   { id: 'hall5', badge: '5관', name: '별빛 도서관관', desc: '앤틱 서가 · 별빛 스테인드글라스', color: '#7f8fd0' }
 ];
@@ -49,7 +49,7 @@ export const ZONES = [
   { id: 'sample', icon: '💐', name: '샘플 추모 정원', desc: '다른 보호자들의 따뜻한 기억을 둘러보는 정원', x: -14.9, z: 1.9, yaw: 2.02, camYaw: -1.12, camPitch: 0.3, camDist: 6.0 },
   { id: 'hall1', icon: '🏛', name: '별빛 추모관 1관', desc: '원목 격자 추모칸과 따뜻한 조명이 반기는 실내 추모관', x: -1.4, z: -29.6, yaw: -1.2, camYaw: 1.15, camPitch: 0.2, camDist: 4.9 },
   { id: 'hall2', icon: '🌿', name: '2관 · 온실 보타닉관', desc: '아치형 유리 천장과 초록 정원이 있는 하늘빛 온실 추모관', x: -24, z: -31.8, yaw: Math.PI, camYaw: 0, camPitch: 0.3, camDist: 6.4 },
-  { id: 'hall3', icon: '🏯', name: '3관 · 한옥 달빛관', desc: '기와 처마와 창호지 문, 달빛 드는 한옥 대청 추모관', x: 24, z: -31.8, yaw: Math.PI, camYaw: 0, camPitch: 0.3, camDist: 6.4 },
+  { id: 'hall3', icon: '🤍', name: '3관 · 스타라이트 화이트관', desc: '순백 기둥과 창호지 빛, 샴페인 골드 포인트의 화이트 추모관', x: 24, z: -31.8, yaw: Math.PI, camYaw: 0, camPitch: 0.3, camDist: 6.4 },
   { id: 'hall4', icon: '☁️', name: '4관 · 구름 갤러리관', desc: '높은 층고와 곡선 아치, 파스텔 작품 추모칸의 갤러리', x: -13.5, z: -58.0, yaw: Math.PI, camYaw: 0, camPitch: 0.32, camDist: 6.8 },
   { id: 'hall5', icon: '📚', name: '5관 · 별빛 도서관관', desc: '높은 서가와 스테인드글라스 천창이 있는 앤틱 북카페 추모관', x: 13.5, z: -59.3, yaw: Math.PI, camYaw: 0, camPitch: 0.32, camDist: 7.4 }
 ];
